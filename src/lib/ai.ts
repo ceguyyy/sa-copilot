@@ -1,7 +1,7 @@
 // Client for the local server's /api/ai endpoints. Responses are NDJSON streams.
 import type { DocType } from '../../shared/schemas.ts'
 import type { EnhancementBatch, EnhancementRequest } from '../../shared/enhancement.ts'
-import type { ConsistencyCheck } from './api'
+import type { ConsistencyCheck, ContextMessage } from './api'
 import type { PocConfig, PocRow } from './types'
 import type { PocReviseTarget } from '../../shared/pocRevise.ts'
 import type { QaPlan, QaPlanCase, QaRunRow, QaSuite } from '../../shared/pocQa.ts'
@@ -183,6 +183,10 @@ export interface MeetingResult {
 
 export const processMeetingNotes = (params: { projectId: string; title?: string; notes: string; attachmentIds: string[] }, handlers?: JobHandlers) =>
   job<MeetingResult>('/meeting-notes', params, handlers)
+
+/** One requirement context chat turn: ask, or add the message as a requirement / knowledge source. */
+export const contextChat = (params: { projectId: string; message: string; mode: 'ask' | 'requirement' | 'knowledge' }, handlers?: JobHandlers) =>
+  job<{ messages: ContextMessage[]; decisions: string[]; sourceId: string | null }>('/context-chat', params, handlers)
 
 export const findQuestions = (projectId: string, handlers?: JobHandlers) => job<{ added: number }>('/find-questions', { projectId }, handlers)
 

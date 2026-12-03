@@ -14,6 +14,7 @@ import { splitDiagram } from './split.ts'
 import { summarizeAudit } from './auditSummary.ts'
 import { checkConsistency } from './consistency.ts'
 import { processMeetingNotes } from './meeting.ts'
+import { runContextChat } from './contextChat.ts'
 import { findQuestions } from './questions.ts'
 import { summarizeVersionDiff } from './versionDiff.ts'
 import { generateDemoScenarios } from './demoScenarios.ts'
@@ -86,6 +87,7 @@ ai.post('/split-diagram', streamed(splitDiagram))
 ai.post('/audit-summary', streamed(summarizeAudit))
 ai.post('/consistency', streamed(checkConsistency))
 ai.post('/meeting-notes', streamed(processMeetingNotes))
+ai.post('/context-chat', streamed(runContextChat))
 ai.post('/find-questions', streamed(findQuestions))
 ai.post('/version-diff', streamed(summarizeVersionDiff))
 ai.post('/demo-scenarios', streamed(generateDemoScenarios))

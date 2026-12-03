@@ -13,6 +13,7 @@ import {
   HelpCircle,
   LayoutTemplate,
   ListChecks,
+  MessagesSquare,
   MonitorPlay,
   NotebookText,
   Trash2,
@@ -29,6 +30,7 @@ import { ConsistencyPanel } from '../components/project/ConsistencyPanel'
 import { EnhancementPanel } from '../components/project/EnhancementPanel'
 import { ProjectSection } from '../components/project/ProjectSection'
 import { MeetingNotesPanel } from '../components/project/MeetingNotesPanel'
+import { ContextChatPanel } from '../components/project/ContextChatPanel'
 import { QuestionsPanel } from '../components/project/QuestionsPanel'
 import { ProjectTabs } from '../components/project/ProjectTabs'
 import { DeliverablesPanel } from '../components/project/DeliverablesPanel'
@@ -122,10 +124,21 @@ export function ProjectPage() {
     setSectionState((previous) => ({
       ...previous,
       [projectId]: Object.fromEntries(
-        ['meeting', 'sources', 'questions', 'progress', 'consistency', 'deliverables', 'custom', 'diagrams', 'poc', 'files', 'demo', 'audit'].map((id) => [
-          id,
-          open,
-        ]),
+        [
+          'meeting',
+          'contextChat',
+          'sources',
+          'questions',
+          'progress',
+          'consistency',
+          'deliverables',
+          'custom',
+          'diagrams',
+          'poc',
+          'files',
+          'demo',
+          'audit',
+        ].map((id) => [id, open]),
       ),
     }))
   const project = useQuery({ queryKey: ['project', projectId], queryFn: () => projectsApi.get(projectId) })
@@ -312,6 +325,16 @@ export function ProjectPage() {
         {tab.id === 'requirements' && (
           <div className="space-y-4">
             <MeetingNotesPanel projectId={projectId} expanded={expanded('meeting')} onExpandedChange={(open) => setExpanded('meeting', open)} />
+            <ProjectSection
+              anchor="project-context-chat"
+              title="Requirement context"
+              description="Ask about the project or add requirements / knowledge in a chat · your decisions become a decision log every AI feature reads"
+              icon={MessagesSquare}
+              expanded={expanded('contextChat')}
+              onToggle={() => setExpanded('contextChat', !expanded('contextChat'))}
+            >
+              <ContextChatPanel projectId={projectId} />
+            </ProjectSection>
             <ProjectSection
               anchor="project-requirements"
               title="Requirements & knowledge"

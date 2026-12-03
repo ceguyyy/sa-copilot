@@ -15,6 +15,7 @@ import { languageForNewProject } from './languages.ts'
 import { exportDocumentFiles, exportProjectFiles, removeExportedFiles } from './exports.ts'
 import { convertToMarkdown, shouldConvert } from './markitdown.ts'
 import { scrapeWebPage } from './scrape.ts'
+import { clearContextChat, listContextMessages } from './ai/contextChat.ts'
 import { deleteUpload, resolveKey, saveUpload } from './storage.ts'
 import {
   documentInput,
@@ -327,6 +328,16 @@ api.post('/documents/:id/versions', async (c) => {
 // ---------- chat ----------
 
 api.get('/projects/:id/messages', async (c) => c.json(await query('select * from messages where project_id = $1 order by created_at', [idParam(c)])))
+
+// Requirement context chat (server/ai/contextChat.ts): history and clearing; the turn itself is /api/ai/context-chat.
+api.get('/projects/:id/context-chat', async (c) => c.json(await listContextMessages(idParam(c))))
+
+api.delete('/projects/:id/context-chat', async (c) => {
+  const id = idParam(c)
+  await clearContextChat(id)
+  await query(`select audit($1, 'chat.clear', 'Cleared the requirement context chat', '{}')`, [id])
+  return c.body(null, 204)
+})
 
 api.delete('/projects/:id/messages', async (c) => {
   const id = idParam(c)

@@ -379,6 +379,21 @@ export const messagesApi = {
   clear: (projectId: string) => send<void>('Clear chat', 'DELETE', `/projects/${projectId}/messages`),
 }
 
+/** A requirement context chat message (server/ai/contextChat.ts); mode says whether the SA asked or added a source. */
+export interface ContextMessage {
+  id: string
+  role: 'user' | 'assistant'
+  mode: 'ask' | 'requirement' | 'knowledge'
+  content: string
+  source_id: string | null
+  created_at: string
+}
+
+export const contextChatApi = {
+  list: (projectId: string) => request<ContextMessage[]>('Load requirement context chat', `/projects/${projectId}/context-chat`),
+  clear: (projectId: string) => send<void>('Clear requirement context chat', 'DELETE', `/projects/${projectId}/context-chat`),
+}
+
 // ---------- AI model (9router provider + model) ----------
 
 export const modelsApi = {

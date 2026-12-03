@@ -682,3 +682,18 @@ alter table sa_collections add column if not exists version integer not null def
 alter table sa_requests add column if not exists deleted_at timestamptz;
 create index if not exists sa_requests_trash_idx on sa_requests(deleted_at) where deleted_at is not null;
 alter table sa_environments add column if not exists version integer not null default 1;
+
+-- Requirement context chat: the SA asks about the project and injects requirements / knowledge. Each injected
+-- message is saved verbatim as a source; the AI keeps a decision log source (sent to every AI call) and the whole
+-- conversation is saved as a markdown transcript source (kept, not sent to the AI).
+create table if not exists context_messages (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references projects on delete cascade,
+  role text not null check (role in ('user', 'assistant')),
+  mode text not null default 'ask' check (mode in ('ask', 'requirement', 'knowledge')),
+  content text not null,
+  source_id uuid references sources on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists context_messages_project_idx on context_messages (project_id, created_at);
+create or replace trigger context_messages_changes after insert or update or delete on context_messages for each statement execute function track_local_change();
