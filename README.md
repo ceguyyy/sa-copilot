@@ -54,7 +54,7 @@ Nothing else needs installing. The app bundles and starts on its own:
    xattr -dr com.apple.quarantine "/Applications/SA Copilot.app"
    ```
    Then open the app again.
-6. **First start.** A splash screen shows while the bundled PostgreSQL, 9router and Python start (the very first start takes up to a minute). Then the **Setup** screen asks for a 9router API key: click **Open 9router dashboard**, connect a provider (e.g. your Claude account), create an API key, paste it and save. If macOS asks to allow incoming network connections, click **Allow**. Everything stays on `127.0.0.1`.
+6. **First start.** A splash screen shows while the bundled PostgreSQL, 9router and Python start (the very first start takes up to a minute). Then the **Setup** screen asks for a 9router API key: click **Open 9router dashboard**, connect a provider (an API key from the provider is recommended; see *AI provider terms* under Notes & limits), create an API key, paste it and save. If macOS asks to allow incoming network connections, click **Allow**. Everything stays on `127.0.0.1`.
 
 **Updating:** quit SA Copilot (⌘Q), install the new `.dmg` the same way and choose **Replace**. Your projects are kept.
 
@@ -95,7 +95,7 @@ Sync is **manual snapshot transfer**, not live collaboration or automatic mergin
 - **Sources:** PDF, DOCX, PPTX, XLSX, CSV/TXT/MD, images, or pasted notes. markitdown converts files to compact Markdown, which saves AI tokens.
 - **Knowledge:** project-level, plus a global knowledge base shared by every project. It includes the **Cekat n8n nodes** catalog (Cekat, Cekat Trigger, Cekat CRM), used when designing integrations.
 - **Chat:** "Ask your SA" streams from Claude, grounded in the project's sources and documents. It can also consult Cekat Docs and the Outline wiki.
-- **Cekat MCP:** Settings → AI tools (MCP) → **Add Cekat MCP** (`https://mcp.cekat.ai/mcp`) and log in with a Cekat account in the browser. The AI can then read that account's CRM, marketing, broadcast and automation data. Only read-only tools are used; tools that create, change or delete anything are left out. The login is stored in a private file on this computer (`data/mcp-oauth`), never in a backup or the cloud sync.
+- **Cekat MCP:** Settings → AI tools (MCP) → **Add Cekat MCP** (`https://mcp.cekat.ai/mcp`) and log in with a Cekat account in the browser. The AI can then read that account's CRM, marketing, broadcast and automation data. The AI only gets read-only tools: a tool whose name says it writes (create, update, delete, send, …) is always left out, even if the server marks it read-only, and an unannotated tool must have a name that only reads. Writes to Cekat happen only when you confirm them (Create in Cekat, Build in Cekat). The login is stored in a private file on this computer (`data/mcp-oauth`), never in a backup or the cloud sync.
 - **Deliverables:** structured documents with dedicated editors (tables, sections, Gantt, User Journey). **Draft with AI** accepts an additional prompt every time. Built-in and custom formats can be edited in Settings, with AI help.
 - **POC:**
   - **POC Agent:** the AI agent setup and tools. API integrations go through Cekat n8n webhooks (`https://workflows.cekat.ai/webhook/…`); n8n then authenticates and calls the client's system. Each tool has an AI Input Schema.
@@ -166,7 +166,7 @@ The `sa_copilot` database and its tables are created automatically on the first 
 ### 9router (the AI router)
 
 1. In a separate terminal: `npx 9router`. Keep this terminal open: closing it stops the AI.
-2. Open http://localhost:20128 → connect a provider (e.g. your Claude account) → create an **API key**.
+2. Open http://localhost:20128 → connect a provider (an API key from the provider is recommended; see *AI provider terms* under Notes & limits) → create an **API key**.
 3. Paste the key into `.env` as `9ROUTER_API_KEY=…` and restart the SA Copilot server. `.env` is read only when the server starts.
 
 ### Every day
@@ -223,7 +223,8 @@ db/schema.sql schema, applied automatically on every start (idempotent)
 
 ## Notes & limits
 
-- **Single user, local only:** there is no login. The server only listens on `127.0.0.1`.
+- **One account per installation, local only:** every data API needs a signed-in session (since v2.0), and the local data belongs to the first account that signs in. The server only listens on `127.0.0.1`.
+- **AI provider terms:** every AI call goes through the endpoint you configure (9router by default). Use an API key from the provider (e.g. an Anthropic API key) for work and team use. Routing a consumer chat subscription through 9router may break that provider's terms of service; check them before connecting one.
 - **Long generations:** a SOW can take a couple of minutes. Lower the drafting effort if that is too slow.
 - **Proxies and models:** drafting uses structured outputs and adaptive thinking. Models marked *(chat only)* can chat but cannot write documents.
 - **Mandays:** these come from the Timeline's `SLA/Days` column. A SOW shows a "timeline outdated" banner when the timeline changes after its last version.
@@ -240,32 +241,31 @@ The server tracks SA Copilot jobs, including concurrent work, and keeps the late
 The optional legacy Claude Office launcher remains available through `npm run office:start`, but Home uses the built-in workspace.
 
 
-### v2.0: akun, backup, dan restore
+### v2.0: accounts, backup and restore
 
-Saat pertama membuka aplikasi setelah instalasi, konfigurasi koneksi cloud lalu login atau register (email dan password minimal 12 karakter). Akun disimpan di schema privat `sa_copilot_sync`, dengan password yang di-hash menggunakan scrypt. Jalankan `db/supabase-sync.sql` di Supabase sebelum menggunakan backup cloud. Koneksi tetap memakai PostgreSQL Session pooler dan TLS terverifikasi.
+The first time the app opens after installation, set up the cloud connection, then sign in or register (email and a password of at least 12 characters). Accounts live in the private `sa_copilot_sync` schema, with passwords hashed using scrypt. Run `db/supabase-sync.sql` in Supabase before using cloud backup. The connection still uses the PostgreSQL Session pooler with verified TLS.
 
-Workspace backup adalah `account:<UUID akun>`, ditentukan server dari sesi login. `CLOUD_WORKSPACE` tidak lagi menentukan backup v2. Komputer kedua harus login dengan akun yang sama. Layar awal menampilkan status backup dan menyediakan restore dengan konfirmasi RESTORE. Restore menyimpan safety backup lokal sebelum mengganti data; tombol lanjut menggunakan data lokal tanpa restore otomatis.
+The backup workspace is `account:<account UUID>`, set by the server from the signed-in session; `CLOUD_WORKSPACE` no longer decides v2 backups. A second computer must sign in with the same account. The start screen shows the backup status and offers a restore that needs the confirmation word RESTORE. A restore saves a local safety backup before replacing data; Continue keeps the local data without restoring.
 
-Data lokal yang sudah ada menjadi milik akun pertama yang login. Profil tersebut menolak akun lain agar data lokal tidak terunggah ke akun berbeda. Logout tersedia di Settings > Cloud; login kembali diperlukan setelah aplikasi/server direstart. Seluruh API data, termasuk backup lokal, memerlukan sesi login.
+Existing local data belongs to the first account that signs in, and that profile refuses other accounts so local data is never uploaded to a different account. Sign out is in Settings › Cloud; after the app or server restarts you sign in again. Every data API, local backup included, needs a signed-in session.
 
-Backup v1 di workspace bersama tetap disimpan dan tidak diklaim otomatis. Untuk memindahkannya, gunakan file `.sacopilot` dari v1, login ke akun yang benar, restore lewat Settings > Backup, lalu upload lewat Settings > Cloud. Tidak ada perubahan otomatis pada data lama di Supabase.
+v1 backups in the shared workspace are kept and never claimed automatically. To move one, use the v1 `.sacopilot` file: sign in to the right account, restore it in Settings › Backup, then upload it in Settings › Cloud. Old data in Supabase is never changed automatically.
 
-Login dilakukan saat aplikasi dibuka setelah installer selesai. Login/register dan cloud backup memerlukan koneksi internet. Reset password tersedia memakai kode pemulihan sekali pakai; verifikasi email belum tersedia. Gunakan profil data terpisah bila perangkat dipakai oleh akun berbeda.
+Sign-in happens when the app opens after installation. Sign-in, registration and cloud backup need an internet connection. Password reset uses a one-time recovery code; email verification is not available yet. Use a separate data profile when different accounts share a device.
 
+### v2.0.1: password reset with a recovery code
 
-### v2.0.1: reset password dengan kode pemulihan
+When you register, save the recovery code that is shown once. An existing account that can still sign in can create a code in Settings › Cloud › Account recovery after entering its current password; a new code cancels the old one. On the sign-in screen choose **Forgot password?** and enter the email, the code and a new password (at least 12 characters). The code is deleted in the same transaction that changes the password. Only the SHA-256 digest of the random 256-bit code is stored; passwords keep using scrypt. The account ID and every backup stay the same. Existing sessions are checked against the cloud password hash and refused after a reset, on other computers too, so data access with a session needs the cloud connection for that check.
 
-Saat register, simpan kode pemulihan yang ditampilkan sekali. Akun lama yang masih bisa login dapat membuat kode di Settings > Cloud > Pemulihan akun setelah memasukkan password saat ini. Kode baru membatalkan kode lama. Di layar login pilih **Lupa password?**, isi email, kode, dan password baru (minimal 12 karakter). Kode dihapus dalam transaksi yang sama dengan penggantian password. Hanya SHA-256 digest kode acak 256-bit yang disimpan; password tetap memakai scrypt. ID akun dan seluruh backup tidak berubah. Sesi lama diperiksa terhadap hash password cloud dan ditolak setelah reset, termasuk di komputer lain. Akses data dengan sesi login memerlukan koneksi cloud untuk pemeriksaan ini.
+The `account_recovery` table is created automatically the first time a code is created or used. `db/supabase-sync.sql` is updated for manual provisioning as well.
 
-Tabel `account_recovery` dibuat otomatis saat kode pertama dibuat/reset. Script `db/supabase-sync.sql` juga telah diperbarui untuk provisioning manual.
-
-Jika akun lama sudah lupa password dan belum memiliki kode, administrator yang memegang profil data lokal pemilik akun dapat menjalankan:
+If an older account has forgotten its password and has no code, an administrator who holds the owner's local data profile can run:
 
 ```powershell
-npm run account:recovery -- email-pemilik@example.com
+npm run account:recovery -- owner-email@example.com
 ```
 
-Jalankan dari repo dengan `.env` dan `BACKUP_DIR` yang menunjuk profil pemilik (`account-owner.json`). Perintah hanya mengizinkan email dan ID akun yang cocok dengan profil lokal. Ini adalah alat administrator lokal, bukan endpoint publik; tidak bisa memulihkan akun dari perangkat baru yang belum memiliki profil pemilik. Kode dicetak ke terminal sekali; simpan secara pribadi lalu gunakan **Lupa password?**. Setelah reset, login dan buat kode pemulihan baru. Jangan commit atau membagikan kode pemulihan.
+Run it from the repo with `.env` and `BACKUP_DIR` pointing at the owner's profile (`account-owner.json`). It only accepts the email and account ID that match the local profile. It is a local administrator tool, not a public endpoint, and cannot recover an account from a new device that has no owner profile. The code is printed to the terminal once; keep it private, then use **Forgot password?**. After the reset, sign in and create a new recovery code. Never commit or share recovery codes.
 
 ### Workspace review and continuity
 
@@ -281,7 +281,7 @@ These additions are applied by the normal idempotent local database migration on
 
 ### Archive and Trash
 
-Use **Archive** on a project to hide it from the active pipeline indefinitely. Find it under **Projects ? Archived projects**, where **Unarchive** returns it to the active list.
+Use **Archive** on a project to hide it from the active pipeline indefinitely. Find it under **Projects › Archived projects**, where **Unarchive** returns it to the active list.
 
 Deleting a project or source now moves it to **Trash** in the sidebar. Restore is available for 30 days. Project deletion retains its documents, POCs, version history, sources and uploaded files. Sources deleted individually remain in Trash when their project is restored; restore the project first to recover those sources. Previously archived projects remain archived after recovery.
 
