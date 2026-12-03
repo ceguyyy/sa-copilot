@@ -4,7 +4,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { PoolClient } from 'pg'
 import type { EnhancementBatch, EnhancementItem, EnhancementTarget } from '../shared/enhancement.ts'
-import { DOC_LABELS, validateContent } from '../shared/schemas.ts'
+import { DOC_LABELS, coerceDocument, describeKeys, validateContent } from '../shared/schemas.ts'
 import { query, queryOne, withTransaction } from './db.ts'
 import { cleanScenario } from './demo.ts'
 import { exportDocumentFiles } from './exports.ts'
@@ -63,8 +63,10 @@ export function validateProposal(item: EnhancementItem, proposed: unknown): unkn
   if (item.kind === 'source') {
     if (typeof proposed !== 'string' || !proposed.trim() || proposed.length > 2_000_000) throw new HttpError(422, 'Revised requirement must contain text')
   } else if (item.kind === 'document') {
-    const error = validateContent(item.docType!, proposed)
-    if (error) throw new HttpError(422, error)
+    const fixed = coerceDocument(item.docType!, proposed)
+    const error = validateContent(item.docType!, fixed)
+    if (error) throw new HttpError(422, `${error} (the model returned: ${describeKeys(proposed)})`)
+    return fixed
   } else return cleanScenario(proposed)
   return proposed
 }

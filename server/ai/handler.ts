@@ -3,7 +3,7 @@ import { contextEvidence } from '../evidence.ts'
 // Responses stream NDJSON lines: {type:"delta"|"progress"|"tool"|"done"|"error", ...}.
 
 import { Hono, type Context } from 'hono'
-import { DOC_LABELS, DOC_SCHEMAS, isDocType, validateContent, type DocType } from '../../shared/schemas.ts'
+import { DOC_LABELS, DOC_SCHEMAS, coerceDocument, describeKeys, isDocType, validateContent, type DocType } from '../../shared/schemas.ts'
 import { attachmentIds, ownerFiles, requestFiles, type LoadedFiles } from '../attachments.ts'
 import { config } from '../config.ts'
 import { query, queryOne } from '../db.ts'
@@ -242,10 +242,15 @@ async function handleGenerate(body: Body, out: Stream) {
   if (result.stopReason === 'max_tokens')
     throw new HttpError(502, cutOffMessage(`The ${template?.name ?? DOC_LABELS[docType]} document`, 64000, model.maxOutput, 'or a narrower instruction'))
 
-  let content = result.stopInput ?? parseJsonObject(result.text)
-  if (!content) throw new HttpError(502, 'Model did not return the document as JSON — try again or pick another model.')
+  const raw = result.stopInput ?? parseJsonObject(result.text)
+  if (!raw) throw new HttpError(502, 'Model did not return the document as JSON — try again or pick another model.')
+  // Models behind a proxy sometimes wrap the document or send arrays as JSON text; repair that before checking.
+  let content = coerceDocument(docType, raw) as Record<string, unknown>
   const invalid = validateContent(docType, content)
-  if (invalid) throw new HttpError(502, `Model output failed validation: ${invalid}`)
+  if (invalid) {
+    console.error(`Model output failed validation for ${docType}: ${invalid}; returned keys: ${describeKeys(raw)}`)
+    throw new HttpError(502, `Model output failed validation: ${invalid} (the model returned: ${describeKeys(raw)}). Try again, or pick another model.`)
+  }
 
   // The start date is owned by the user; never let a regeneration wipe it.
   if (docType === 'timeline' && !content.start_date && existing) {
