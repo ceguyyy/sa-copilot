@@ -17,6 +17,7 @@ import {
   forgetLogin,
   hasLogin,
   isReadOnlyAccountTool,
+  isSafePublicTool,
   redirectUrl,
   startLogin,
 } from './mcpOAuth.ts'
@@ -48,8 +49,14 @@ beforeEach(() => {
 })
 
 describe('isReadOnlyAccountTool', () => {
-  it('trusts the read-only annotation when a server gives one', () => {
-    expect(isReadOnlyAccountTool({ name: 'crm_delete_items', annotations: { readOnlyHint: true } })).toBe(true)
+  it('never trusts a read-only annotation on a tool whose name writes', () => {
+    for (const name of ['crm_delete_items', 'crm_create_item', 'crm.update_item', 'broadcast_send_campaign', 'sendFeedback']) {
+      expect(isReadOnlyAccountTool({ name, annotations: { readOnlyHint: true } }), name).toBe(false)
+    }
+  })
+
+  it('uses the annotation for names that do not write', () => {
+    expect(isReadOnlyAccountTool({ name: 'crm_board_summary', annotations: { readOnlyHint: true } })).toBe(true)
     expect(isReadOnlyAccountTool({ name: 'crm_list_boards', annotations: { readOnlyHint: false } })).toBe(false)
   })
 
@@ -92,6 +99,19 @@ describe('isReadOnlyAccountTool', () => {
       'marketing_undo_changes',
     ]) {
       expect(isReadOnlyAccountTool({ name }), name).toBe(false)
+    }
+  })
+})
+
+describe('isSafePublicTool', () => {
+  it('keeps unannotated read tools of servers without a login', () => {
+    for (const name of ['searchDocumentation', 'getPage', 'list_nodes']) expect(isSafePublicTool({ name }), name).toBe(true)
+  })
+
+  it('leaves out tools that declare side effects or whose name writes, camelCase included', () => {
+    expect(isSafePublicTool({ name: 'getPage', annotations: { readOnlyHint: false } })).toBe(false)
+    for (const name of ['sendFeedback', 'createIssue', 'delete_page', 'postComment']) {
+      expect(isSafePublicTool({ name, annotations: { readOnlyHint: true } }), name).toBe(false)
     }
   })
 })

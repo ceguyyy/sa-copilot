@@ -8,7 +8,7 @@ import { outlineStdio } from './outlineCommand.ts'
 import { query, queryOne } from '../db.ts'
 import type { ToolDef } from './llm/types.ts'
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js'
-import { StoredOAuthProvider, hasLogin, isReadOnlyAccountTool } from './mcpOAuth.ts'
+import { StoredOAuthProvider, hasLogin, isReadOnlyAccountTool, isSafePublicTool } from './mcpOAuth.ts'
 
 export interface McpServer {
   id: string
@@ -121,12 +121,12 @@ function connect(server: ServerEntry): Promise<Client> {
 async function loadServerTools(server: ServerEntry): Promise<McpTool[]> {
   const client = await connect(server)
   const { tools } = await client.listTools()
-  // The AI acts on its own, so it only gets tools that don't declare side effects
-  // (e.g. Cekat docs' `sendFeedback` posts to GitBook and is left out), or the allowlist when a server has one.
-  // A logged-in server acts on a real account, so only tools that clearly just read are given to the AI.
+  // The AI acts on its own, so it only gets read-only tools, or the allowlist when a server has one. A tool whose
+  // name says it writes (delete, create, send…) is always left out, whatever the server's annotations claim.
+  // A logged-in server acts on a real account, so there an unannotated tool must also have a name that reads.
   const account = !server.stdio && (await hasLogin(server.id))
   const allowed = (t: { name: string; annotations?: { readOnlyHint?: boolean } }) =>
-    server.allowTools ? server.allowTools.has(t.name) : account ? isReadOnlyAccountTool(t) : t.annotations?.readOnlyHint !== false
+    server.allowTools ? server.allowTools.has(t.name) : account ? isReadOnlyAccountTool(t) : isSafePublicTool(t)
   return tools.filter(allowed).map((t) => ({
     name: toolName(server.name, t.name),
     description: `[${server.name}] ${t.description ?? t.name}`.slice(0, 1000),
