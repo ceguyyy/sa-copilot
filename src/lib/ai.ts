@@ -21,39 +21,41 @@ type Done = Extract<StreamEvent, { type: 'done' }>
 
 async function post(path: string, body: Record<string, unknown>, onEvent: (e: StreamEvent) => void, signal?: AbortSignal): Promise<Done> {
   try {
-  const res = await fetch(`/api/ai${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal,
-  })
-  window.dispatchEvent(new Event('sa-activity-change'))
-  if (!res.ok || !res.body) {
-    const err = await res.json().catch(() => ({ error: res.statusText }))
-    throw new Error(err.error ?? `AI request failed (${res.status})`)
-  }
-
-  const reader = res.body.getReader()
-  const decoder = new TextDecoder()
-  let buffer = ''
-  let done: Done | null = null
-  for (;;) {
-    const { value, done: finished } = await reader.read()
-    if (finished) break
-    buffer += decoder.decode(value, { stream: true })
-    const lines = buffer.split('\n')
-    buffer = lines.pop() ?? ''
-    for (const line of lines) {
-      if (!line.trim()) continue
-      const event = JSON.parse(line) as StreamEvent
-      if (event.type === 'error') throw new Error(event.error)
-      if (event.type === 'done') done = event
-      onEvent(event)
+    const res = await fetch(`/api/ai${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal,
+    })
+    window.dispatchEvent(new Event('sa-activity-change'))
+    if (!res.ok || !res.body) {
+      const err = await res.json().catch(() => ({ error: res.statusText }))
+      throw new Error(err.error ?? `AI request failed (${res.status})`)
     }
+
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let done: Done | null = null
+    for (;;) {
+      const { value, done: finished } = await reader.read()
+      if (finished) break
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() ?? ''
+      for (const line of lines) {
+        if (!line.trim()) continue
+        const event = JSON.parse(line) as StreamEvent
+        if (event.type === 'error') throw new Error(event.error)
+        if (event.type === 'done') done = event
+        onEvent(event)
+      }
+    }
+    if (!done) throw new Error('Connection closed before the AI finished (server stopped?)')
+    return done
+  } finally {
+    window.dispatchEvent(new Event('sa-activity-change'))
   }
-  if (!done) throw new Error('Connection closed before the AI finished (server stopped?)')
-  return done
-  } finally {window.dispatchEvent(new Event('sa-activity-change'))}
 }
 
 /** Human-readable label for a tool call, e.g. "cekat_docs__searchDocumentation" + {query} → "Searching Cekat docs: broadcast". */
@@ -165,11 +167,9 @@ async function job<T>(path: string, params: Record<string, unknown>, handlers: J
   return result
 }
 
-export const checkConsistency = (projectId: string, handlers?: JobHandlers) =>
-  job<ConsistencyCheck>('/consistency', { projectId }, handlers)
+export const checkConsistency = (projectId: string, handlers?: JobHandlers) => job<ConsistencyCheck>('/consistency', { projectId }, handlers)
 
-export const enhanceProject = (params: EnhancementRequest, handlers?: JobHandlers) =>
-  job<EnhancementBatch>('/enhancement', params, handlers)
+export const enhanceProject = (params: EnhancementRequest, handlers?: JobHandlers) => job<EnhancementBatch>('/enhancement', params, handlers)
 
 export interface MeetingResult {
   sourceId: string
@@ -203,8 +203,10 @@ export const draftPoc = (params: { pocId: string; instruction?: string; scope?: 
 /** A proposed revision of one POC section or text field; nothing is saved until the SA accepts it. */
 export type PocRevision = { kind: 'field'; text: string } | { kind: 'section'; patch: Partial<PocConfig> }
 
-export const revisePoc = (params: { pocId: string; config: PocConfig; target: PocReviseTarget; instruction?: string; maxTokens?: number }, handlers?: JobHandlers) =>
-  job<PocRevision>('/poc-revise', params, handlers)
+export const revisePoc = (
+  params: { pocId: string; config: PocConfig; target: PocReviseTarget; instruction?: string; maxTokens?: number },
+  handlers?: JobHandlers,
+) => job<PocRevision>('/poc-revise', params, handlers)
 
 export type PocN8nReview = {
   summary: string
@@ -212,10 +214,8 @@ export type PocN8nReview = {
   proposedWorkflowJson: string
 }
 
-export const reviewN8nWorkflow = (
-  params: { pocId: string; workflowJson: string },
-  handlers?: JobHandlers,
-) => job<PocN8nReview>('/poc-n8n-review', params, handlers)
+export const reviewN8nWorkflow = (params: { pocId: string; workflowJson: string }, handlers?: JobHandlers) =>
+  job<PocN8nReview>('/poc-n8n-review', params, handlers)
 
 // ---------- POC Agent QA on the Cekat livechat ----------
 
@@ -241,8 +241,10 @@ async function qaJob<T>(path: string, params: Record<string, unknown>, handlers:
 export const prepareQaRun = (params: { pocId: string; livechatUrl: string }, handlers: QaHandlers = {}) => qaJob<QaPlan>('/poc-qa-prepare', params, handlers)
 
 /** Plays the happy cases on the livechat (real conversations in that inbox), judges them and saves the report. */
-export const runQaRun = (params: { pocId: string; livechatUrl: string; cases: QaPlanCase[]; headless: boolean; adaptive: boolean }, handlers: QaHandlers = {}) =>
-  qaJob<QaRunRow>('/poc-qa-run', params, handlers)
+export const runQaRun = (
+  params: { pocId: string; livechatUrl: string; cases: QaPlanCase[]; headless: boolean; adaptive: boolean },
+  handlers: QaHandlers = {},
+) => qaJob<QaRunRow>('/poc-qa-run', params, handlers)
 
 /** Stops the running QA run after its current step; the steps that ran are still judged and saved. */
 export async function stopQaRun(): Promise<boolean> {
@@ -255,7 +257,10 @@ export async function stopQaRun(): Promise<boolean> {
 export const generateSuiteCases = (params: { suiteId: string; count: number; instruction?: string; mode: 'append' | 'replace' }, handlers: QaHandlers = {}) =>
   qaJob<QaSuite>('/qa-suite-cases', params, handlers)
 
-export const prepareSuiteRun = (params: { suiteId: string; livechatUrl: string }, handlers: QaHandlers = {}) => qaJob<QaPlan>('/qa-suite-prepare', params, handlers)
+export const prepareSuiteRun = (params: { suiteId: string; livechatUrl: string }, handlers: QaHandlers = {}) =>
+  qaJob<QaPlan>('/qa-suite-prepare', params, handlers)
 
-export const runSuiteRun = (params: { suiteId: string; livechatUrl: string; cases: QaPlanCase[]; headless: boolean; adaptive: boolean }, handlers: QaHandlers = {}) =>
-  qaJob<QaRunRow>('/qa-suite-run', params, handlers)
+export const runSuiteRun = (
+  params: { suiteId: string; livechatUrl: string; cases: QaPlanCase[]; headless: boolean; adaptive: boolean },
+  handlers: QaHandlers = {},
+) => qaJob<QaRunRow>('/qa-suite-run', params, handlers)

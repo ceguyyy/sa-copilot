@@ -29,7 +29,7 @@ const schema = obj({
         }),
         'Data the customer must give in this case; empty when none',
       ),
-      messages: arr(str('The step\'s customer message with {{key}} where that data goes'), 'One per step, in the same order'),
+      messages: arr(str("The step's customer message with {{key}} where that data goes"), 'One per step, in the same order'),
     }),
     'One per happy case, in the same order',
   ),
@@ -38,7 +38,7 @@ const schema = obj({
 const TASK = [
   'Prepare these happy cases to be run by a QA tester on the Cekat livechat of the AI agent.',
   'For each case, find the data the customer has to provide (order or booking number, NIK, member id, date, product, address…). Name each one with a snake_case key, write a short label for the SA and a realistic dummy value that fits the project (formats from the sources when known).',
-  'Rewrite each step message with {{key}} where that data appears; keep everything else word for word. Do not include the customer\'s name or phone: the livechat pre-chat form asks those.',
+  "Rewrite each step message with {{key}} where that data appears; keep everything else word for word. Do not include the customer's name or phone: the livechat pre-chat form asks those.",
 ].join('\n')
 
 async function readForm(url: string): Promise<QaContactField[]> {
@@ -71,7 +71,15 @@ export async function buildQaPlan(livechatUrl: string, cases: CaseScript[], syst
   out.send({ type: 'status', text: 'Finding the data each case needs…' })
   const { data } = await runStructured({
     system,
-    task: [TASK, `CASES (JSON):\n${JSON.stringify(cases.map((c) => ({ title: c.title, goal: c.goal, messages: c.steps.map((s) => s.user) })), null, 2)}`, 'Write in the language of the cases.'].join('\n\n'),
+    task: [
+      TASK,
+      `CASES (JSON):\n${JSON.stringify(
+        cases.map((c) => ({ title: c.title, goal: c.goal, messages: c.steps.map((s) => s.user) })),
+        null,
+        2,
+      )}`,
+      'Write in the language of the cases.',
+    ].join('\n\n'),
     schema,
     resultName: 'QA data plan',
     maxTokens: 32000,

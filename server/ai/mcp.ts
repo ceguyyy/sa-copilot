@@ -54,7 +54,12 @@ export function resetMcpServer(serverId: string): void {
 
 /** Tool names must match ^[a-zA-Z0-9_-]{1,64}$ for both wire formats; prefix with the server so names never collide. */
 export function toolName(serverName: string, remote: string): string {
-  const slug = serverName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 20) || 'mcp'
+  const slug =
+    serverName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .slice(0, 20) || 'mcp'
   return `${slug}__${remote.replace(/[^A-Za-z0-9_-]/g, '_')}`.slice(0, 64)
 }
 
@@ -195,9 +200,7 @@ export async function callMcpTool(name: string, input: unknown): Promise<string>
     const client = await connect(server)
     const result = await client.callTool({ name: tool.remoteName, arguments: (input ?? {}) as Record<string, unknown> })
     const content = Array.isArray(result.content) ? result.content : []
-    const text = content
-      .map((c: { type: string; text?: string }) => (c.type === 'text' ? c.text : `[${c.type} content omitted]`))
-      .join('\n')
+    const text = content.map((c: { type: string; text?: string }) => (c.type === 'text' ? c.text : `[${c.type} content omitted]`)).join('\n')
     const body = text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}\n…(truncated)` : text
     return result.isError ? `Tool error: ${body}` : body || '(empty result)'
   } catch (e) {
@@ -223,7 +226,10 @@ export async function probeMcpServer(url: unknown): Promise<string> {
     const { tools } = await client.listTools()
     if (!tools.length) return 'Connected, but the server exposes no tools.'
     return `Connected. ${tools.length} tools:\n${tools
-      .map((t) => `- ${t.name}${t.annotations?.readOnlyHint === false ? ' (has side effects — the app will NOT use it)' : ''}: ${(t.description ?? '').slice(0, 160)}`)
+      .map(
+        (t) =>
+          `- ${t.name}${t.annotations?.readOnlyHint === false ? ' (has side effects — the app will NOT use it)' : ''}: ${(t.description ?? '').slice(0, 160)}`,
+      )
       .join('\n')}`
   } catch (e) {
     return `Could not connect: ${e instanceof Error ? e.message : String(e)}`

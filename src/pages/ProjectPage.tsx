@@ -1,6 +1,22 @@
 import { ReviewAlerts } from '../components/ReviewAlerts'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, ChevronsDownUp, ChevronsUpDown, ExternalLink, Loader2, FileClock, FileDown, FolderOpen, GitBranch, HelpCircle, LayoutTemplate, ListChecks, MonitorPlay, NotebookText, Trash2 } from 'lucide-react'
+import {
+  Archive,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  ExternalLink,
+  Loader2,
+  FileClock,
+  FileDown,
+  FolderOpen,
+  GitBranch,
+  HelpCircle,
+  LayoutTemplate,
+  ListChecks,
+  MonitorPlay,
+  NotebookText,
+  Trash2,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { DOC_LABELS, PIPELINE, type DocType } from '../../shared/schemas.ts'
@@ -101,13 +117,29 @@ export function ProjectPage() {
   const navigate = useNavigate()
   const [sectionState, setSectionState] = useState<Record<string, Record<string, boolean>>>({})
   const expanded = (id: string) => sectionState[projectId]?.[id] ?? (id !== 'meeting' || params.get('action') === 'meeting')
-  const setExpanded = (id: string, open: boolean) => setSectionState(previous => ({ ...previous, [projectId]: { ...previous[projectId], [id]: open } }))
-  const expandAll = (open: boolean) => setSectionState(previous => ({ ...previous, [projectId]: Object.fromEntries(['meeting', 'sources', 'questions', 'progress', 'consistency', 'deliverables', 'custom', 'diagrams', 'poc', 'files', 'demo', 'audit'].map(id => [id, open])) }))
+  const setExpanded = (id: string, open: boolean) => setSectionState((previous) => ({ ...previous, [projectId]: { ...previous[projectId], [id]: open } }))
+  const expandAll = (open: boolean) =>
+    setSectionState((previous) => ({
+      ...previous,
+      [projectId]: Object.fromEntries(
+        ['meeting', 'sources', 'questions', 'progress', 'consistency', 'deliverables', 'custom', 'diagrams', 'poc', 'files', 'demo', 'audit'].map((id) => [
+          id,
+          open,
+        ]),
+      ),
+    }))
   const project = useQuery({ queryKey: ['project', projectId], queryFn: () => projectsApi.get(projectId) })
   const loadedProjectId = project.data?.id
   useEffect(() => {
     if (!loadedProjectId) return
-    const section = launchAction === 'upload' || (location.hash === '#project-requirements' || location.hash.startsWith('#source-')) ? 'sources' : launchAction === 'meeting' ? 'meeting' : (location.hash === '#project-questions' || location.hash.startsWith('#question-')) ? 'questions' : null
+    const section =
+      launchAction === 'upload' || location.hash === '#project-requirements' || location.hash.startsWith('#source-')
+        ? 'sources'
+        : launchAction === 'meeting'
+          ? 'meeting'
+          : location.hash === '#project-questions' || location.hash.startsWith('#question-')
+            ? 'questions'
+            : null
     if (!section) return
     const target = section === 'sources' ? 'project-requirements' : section === 'meeting' ? 'project-meeting-notes' : 'project-questions'
     const frame = requestAnimationFrame(() => document.getElementById(target)?.scrollIntoView({ block: 'start' }))
@@ -137,8 +169,11 @@ export function ProjectPage() {
     onSuccess: refreshProject,
   })
   const archiveProject = useMutation({
-    mutationFn: () => project.data?.archived_at ? projectsApi.unarchive(projectId) : projectsApi.archive(projectId),
-    onSuccess: async () => { await qc.invalidateQueries(); navigate('/') },
+    mutationFn: () => (project.data?.archived_at ? projectsApi.unarchive(projectId) : projectsApi.archive(projectId)),
+    onSuccess: async () => {
+      await qc.invalidateQueries()
+      navigate('/')
+    },
   })
   const removeProject = useMutation({
     mutationFn: () => projectsApi.remove(projectId),
@@ -161,17 +196,13 @@ export function ProjectPage() {
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
   const today = new Date().toDateString()
   const meta: Record<TabId, string> = {
-    requirements: sources.data
-      ? `${plural(sources.data.length, 'source')} · ${questions.data?.filter((q) => q.status === 'open').length ?? 0} open Q`
-      : '…',
+    requirements: sources.data ? `${plural(sources.data.length, 'source')} · ${questions.data?.filter((q) => q.status === 'open').length ?? 0} open Q` : '…',
     deliverables: `${PIPELINE.filter((t) => all.some((d) => d.type === t)).length}/${PIPELINE.length} drafted`,
     custom: plural(ofType('custom').length, 'document'),
     diagrams: plural(ofType('diagram').length, 'diagram'),
     poc: pocs.data ? plural(pocs.data.length, 'POC') : '…',
     files: files.data ? plural(files.data.files.length, 'file') : '…',
-    demo: demo.data
-      ? `${plural(demo.data.scenarios.length, 'scenario')}${demo.data.configured ? '' : ' · not connected'}`
-      : '…',
+    demo: demo.data ? `${plural(demo.data.scenarios.length, 'scenario')}${demo.data.configured ? '' : ' · not connected'}` : '…',
     audit: audit.data ? `${audit.data.filter((e) => new Date(e.at).toDateString() === today).length} today` : '…',
   }
 
@@ -201,7 +232,11 @@ export function ProjectPage() {
                 </SelectContent>
               </Select>
               <Button asChild variant="outline" size="sm">
-                <a href={projectsApi.markdownUrl(projectId)} download title="Every deliverable, diagram, client question and POC of this project in one Markdown file">
+                <a
+                  href={projectsApi.markdownUrl(projectId)}
+                  download
+                  title="Every deliverable, diagram, client question and POC of this project in one Markdown file"
+                >
                   <FileDown /> Download MD
                 </a>
               </Button>
@@ -209,7 +244,11 @@ export function ProjectPage() {
                 variant="outline"
                 size="sm"
                 disabled={sendToNotion.isPending}
-                title={p.notion_page_id ? 'Replace the Notion page with the latest version of this project' : 'Create a Notion page with every deliverable, diagram, question and POC'}
+                title={
+                  p.notion_page_id
+                    ? 'Replace the Notion page with the latest version of this project'
+                    : 'Create a Notion page with every deliverable, diagram, question and POC'
+                }
                 onClick={() => sendToNotion.mutate()}
               >
                 {sendToNotion.isPending ? <Loader2 className="animate-spin" /> : <NotebookText />}
@@ -220,7 +259,11 @@ export function ProjectPage() {
                 {p.archived_at ? 'Unarchive' : 'Archive'}
               </Button>
               <ErrorNote error={archiveProject.error} />
-              <Button variant="destructive" size="sm" onClick={() => confirm(`Move project "${p.name}" and all its contents to Trash? You can restore it within 30 days.`) && removeProject.mutate()}>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => confirm(`Move project "${p.name}" and all its contents to Trash? You can restore it within 30 days.`) && removeProject.mutate()}
+              >
                 <Trash2 /> Move to Trash
               </Button>
             </>
@@ -240,14 +283,15 @@ export function ProjectPage() {
         )}
         <ErrorNote error={update.error ?? removeProject.error ?? sendToNotion.error} />
 
-        <ProjectTabs
-          tabs={TABS.map((t) => ({ id: t.id, label: t.label, icon: t.icon, meta: meta[t.id] }))}
-          active={tab.id}
-          onSelect={selectTab}
-        />
+        <ProjectTabs tabs={TABS.map((t) => ({ id: t.id, label: t.label, icon: t.icon, meta: meta[t.id] }))} active={tab.id} onSelect={selectTab} />
 
         <Card className="flex-row flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <EnhancementPanel key={projectId} projectId={projectId} initialOpen={['enhance', 'review-revisions'].includes(params.get('action') ?? '')} initialHistory={params.get('action') === 'review-revisions'} />
+          <EnhancementPanel
+            key={projectId}
+            projectId={projectId}
+            initialOpen={['enhance', 'review-revisions'].includes(params.get('action') ?? '')}
+            initialHistory={params.get('action') === 'review-revisions'}
+          />
           <div className="flex flex-wrap gap-1">
             <Button variant="ghost" size="sm" onClick={() => expandAll(false)}>
               <ChevronsDownUp /> Collapse all
@@ -267,32 +311,117 @@ export function ProjectPage() {
 
         {tab.id === 'requirements' && (
           <div className="space-y-4">
-            <MeetingNotesPanel projectId={projectId} expanded={expanded('meeting')} onExpandedChange={open => setExpanded('meeting', open)} />
-            <ProjectSection anchor="project-requirements" title="Requirements & knowledge" description={`${sources.data?.length ?? 0} sources · Reference material for every AI draft and revision`} icon={NotebookText} expanded={expanded('sources')} onToggle={() => setExpanded('sources', !expanded('sources'))}>
-              <SourcesPanel projectId={projectId} kinds={['requirement', 'knowledge']} title="Requirements & knowledge" hideTitle initialUpload={params.get('action') === 'upload'} />
+            <MeetingNotesPanel projectId={projectId} expanded={expanded('meeting')} onExpandedChange={(open) => setExpanded('meeting', open)} />
+            <ProjectSection
+              anchor="project-requirements"
+              title="Requirements & knowledge"
+              description={`${sources.data?.length ?? 0} sources · Reference material for every AI draft and revision`}
+              icon={NotebookText}
+              expanded={expanded('sources')}
+              onToggle={() => setExpanded('sources', !expanded('sources'))}
+            >
+              <SourcesPanel
+                projectId={projectId}
+                kinds={['requirement', 'knowledge']}
+                title="Requirements & knowledge"
+                hideTitle
+                initialUpload={params.get('action') === 'upload'}
+              />
             </ProjectSection>
-            <ProjectSection anchor="project-questions" title="Open questions" description={`${questions.data?.filter(q => q.status === 'open').length ?? 0} awaiting confirmation · Answers become confirmed facts for AI`} icon={HelpCircle} expanded={expanded('questions')} onToggle={() => setExpanded('questions', !expanded('questions'))}>
+            <ProjectSection
+              anchor="project-questions"
+              title="Open questions"
+              description={`${questions.data?.filter((q) => q.status === 'open').length ?? 0} awaiting confirmation · Answers become confirmed facts for AI`}
+              icon={HelpCircle}
+              expanded={expanded('questions')}
+              onToggle={() => setExpanded('questions', !expanded('questions'))}
+            >
               <QuestionsPanel projectId={projectId} hideTitle />
             </ProjectSection>
           </div>
         )}
         {tab.id === 'deliverables' && (
           <div className="space-y-6">
-            <ProjectSection title="Deliverables progress" icon={ListChecks} expanded={expanded('progress')} onToggle={() => setExpanded('progress', !expanded('progress'))}><DeliverablesProgress projectId={projectId} docs={all} /></ProjectSection>
-            <ConsistencyPanel projectId={projectId} hasDocs={all.length > 0} expanded={expanded('consistency')} onExpandedChange={open => setExpanded('consistency', open)} />
-            <ProjectSection title="Project deliverables" description="Draft, review and open your client documents" icon={ListChecks} expanded={expanded('deliverables')} onToggle={() => setExpanded('deliverables', !expanded('deliverables'))}><DeliverablesPanel projectId={projectId} docs={all} running={gen.running} onGenerate={(type, instruction, { maxTokens }) => generateAndOpen(type, { instruction, maxTokens })} /></ProjectSection>
+            <ProjectSection
+              title="Deliverables progress"
+              icon={ListChecks}
+              expanded={expanded('progress')}
+              onToggle={() => setExpanded('progress', !expanded('progress'))}
+            >
+              <DeliverablesProgress projectId={projectId} docs={all} />
+            </ProjectSection>
+            <ConsistencyPanel
+              projectId={projectId}
+              hasDocs={all.length > 0}
+              expanded={expanded('consistency')}
+              onExpandedChange={(open) => setExpanded('consistency', open)}
+            />
+            <ProjectSection
+              title="Project deliverables"
+              description="Draft, review and open your client documents"
+              icon={ListChecks}
+              expanded={expanded('deliverables')}
+              onToggle={() => setExpanded('deliverables', !expanded('deliverables'))}
+            >
+              <DeliverablesPanel
+                projectId={projectId}
+                docs={all}
+                running={gen.running}
+                onGenerate={(type, instruction, { maxTokens }) => generateAndOpen(type, { instruction, maxTokens })}
+              />
+            </ProjectSection>
           </div>
         )}
         {tab.id === 'custom' && (
-          <ProjectSection title="Custom documents" icon={LayoutTemplate} expanded={expanded('custom')} onToggle={() => setExpanded('custom', !expanded('custom'))}><CustomDeliverables projectId={projectId} docs={ofType('custom')} running={gen.running === 'custom'} onGenerate={(templateId, instruction, { maxTokens }) => generateAndOpen('custom', { templateId, instruction, maxTokens })} /></ProjectSection>
+          <ProjectSection
+            title="Custom documents"
+            icon={LayoutTemplate}
+            expanded={expanded('custom')}
+            onToggle={() => setExpanded('custom', !expanded('custom'))}
+          >
+            <CustomDeliverables
+              projectId={projectId}
+              docs={ofType('custom')}
+              running={gen.running === 'custom'}
+              onGenerate={(templateId, instruction, { maxTokens }) => generateAndOpen('custom', { templateId, instruction, maxTokens })}
+            />
+          </ProjectSection>
         )}
         {tab.id === 'diagrams' && (
-          <ProjectSection title="Project diagrams" icon={GitBranch} expanded={expanded('diagrams')} onToggle={() => setExpanded('diagrams', !expanded('diagrams'))}><DiagramsPanel projectId={projectId} diagrams={ofType('diagram')} running={gen.running === 'diagram'} onGenerate={(diagramKind, instruction, { maxTokens }) => generateAndOpen('diagram', { diagramKind, instruction, maxTokens })} /></ProjectSection>
+          <ProjectSection
+            title="Project diagrams"
+            icon={GitBranch}
+            expanded={expanded('diagrams')}
+            onToggle={() => setExpanded('diagrams', !expanded('diagrams'))}
+          >
+            <DiagramsPanel
+              projectId={projectId}
+              diagrams={ofType('diagram')}
+              running={gen.running === 'diagram'}
+              onGenerate={(diagramKind, instruction, { maxTokens }) => generateAndOpen('diagram', { diagramKind, instruction, maxTokens })}
+            />
+          </ProjectSection>
         )}
-        {tab.id === 'poc' && <ProjectSection title="Proof of concept" icon={NotebookText} expanded={expanded('poc')} onToggle={() => setExpanded('poc', !expanded('poc'))}><PocPanel projectId={projectId} clientName={p.client_name || p.name} /></ProjectSection>}
-        {tab.id === 'files' && <ProjectSection title="Project files" icon={FolderOpen} expanded={expanded('files')} onToggle={() => setExpanded('files', !expanded('files'))}><ProjectFilesPanel projectId={projectId} /></ProjectSection>}
-        {tab.id === 'demo' && <ProjectSection title="Demo scenarios" icon={MonitorPlay} expanded={expanded('demo')} onToggle={() => setExpanded('demo', !expanded('demo'))}><DemoPanel projectId={projectId} /></ProjectSection>}
-        {tab.id === 'audit' && <ProjectSection title="Project activity" icon={FileClock} expanded={expanded('audit')} onToggle={() => setExpanded('audit', !expanded('audit'))}><AuditPanel projectId={projectId} /></ProjectSection>}
+        {tab.id === 'poc' && (
+          <ProjectSection title="Proof of concept" icon={NotebookText} expanded={expanded('poc')} onToggle={() => setExpanded('poc', !expanded('poc'))}>
+            <PocPanel projectId={projectId} clientName={p.client_name || p.name} />
+          </ProjectSection>
+        )}
+        {tab.id === 'files' && (
+          <ProjectSection title="Project files" icon={FolderOpen} expanded={expanded('files')} onToggle={() => setExpanded('files', !expanded('files'))}>
+            <ProjectFilesPanel projectId={projectId} />
+          </ProjectSection>
+        )}
+        {tab.id === 'demo' && (
+          <ProjectSection title="Demo scenarios" icon={MonitorPlay} expanded={expanded('demo')} onToggle={() => setExpanded('demo', !expanded('demo'))}>
+            <DemoPanel projectId={projectId} />
+          </ProjectSection>
+        )}
+        {tab.id === 'audit' && (
+          <ProjectSection title="Project activity" icon={FileClock} expanded={expanded('audit')} onToggle={() => setExpanded('audit', !expanded('audit'))}>
+            <AuditPanel projectId={projectId} />
+          </ProjectSection>
+        )}
       </div>
 
       <ChatPanel projectId={projectId} focus={tab.focus} starters={[...tab.starters]} size={chatSize} onSizeChange={setChatSize} />

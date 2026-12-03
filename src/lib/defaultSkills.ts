@@ -185,15 +185,4 @@ const userJourney: SkillInput = {
 - Keep replies short, friendly, in the persona's voice; the main menu lists the use cases as [button] items.`,
 }
 
-export const DEFAULT_SKILLS: SkillInput[] = [
-  chat,
-  assessment,
-  tor,
-  timeline,
-  timelineLite,
-  sowCekat,
-  sowCif,
-  onboarding,
-  userJourney,
-  diagram,
-]
+export const DEFAULT_SKILLS: SkillInput[] = [chat, assessment, tor, timeline, timelineLite, sowCekat, sowCif, onboarding, userJourney, diagram]

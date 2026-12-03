@@ -7,7 +7,18 @@ import { pocConfig } from '../validation.ts'
 import { BASE_SYSTEM, toolEvents } from './common.ts'
 import { loadProjectContext, renderContextText } from './context.ts'
 import { apiIntegrationsForAi, apiIntegrationsFromAi, crmFromAi, knowledgeBaseFromAi, labelsFromAi, pipelineFromAi } from './pocMapping.ts'
-import { BEHAVIOR_KEYS, BEHAVIOR_TASK, CONVERSIONS_TASK, CRM_TASK, FLOW_TASK, GROUNDING, crmSchema, currentPocSummary, flowFields, schema as draftSchema } from './pocDraft.ts'
+import {
+  BEHAVIOR_KEYS,
+  BEHAVIOR_TASK,
+  CONVERSIONS_TASK,
+  CRM_TASK,
+  FLOW_TASK,
+  GROUNDING,
+  crmSchema,
+  currentPocSummary,
+  flowFields,
+  schema as draftSchema,
+} from './pocDraft.ts'
 import type { Stream } from './stream.ts'
 import { obj, runStructured, str } from './structured.ts'
 import { BEHAVIOR_LIMITS, behaviorFromAi } from '../../shared/pocBehavior.ts'
@@ -66,8 +77,10 @@ const FIELD_GUIDE: Partial<Record<(typeof POC_REVISE_FIELDS)[number], string>> =
   apiDescription: 'It is the description of an API integration tool: when the AI should call it and what it returns.',
 }
 
-const KEEP_REST = 'Apply the SA instruction and keep everything the instruction does not ask to change (same wording, same language). Return the complete revised value, not only the changed parts.'
-const NO_INSTRUCTION = 'No specific instruction: improve clarity, completeness and consistency with the project sources and the rest of the POC, without inventing facts.'
+const KEEP_REST =
+  'Apply the SA instruction and keep everything the instruction does not ask to change (same wording, same language). Return the complete revised value, not only the changed parts.'
+const NO_INSTRUCTION =
+  'No specific instruction: improve clarity, completeness and consistency with the project sources and the rest of the POC, without inventing facts.'
 
 const pick = (keys: string[]) => {
   const all = draftSchema.properties as Record<string, unknown>
@@ -76,7 +89,11 @@ const pick = (keys: string[]) => {
 
 const json = (label: string, value: unknown) => `CURRENT ${label.toUpperCase()} (JSON):\n${JSON.stringify(value, null, 2)}`
 
-function sectionPlan(section: PocReviseSection, current: PocConfig, clientName: string): Omit<RevisePlan, 'task' | 'resultName' | 'useDocTools'> & { shown: unknown; extra?: string } {
+function sectionPlan(
+  section: PocReviseSection,
+  current: PocConfig,
+  clientName: string,
+): Omit<RevisePlan, 'task' | 'resultName' | 'useDocTools'> & { shown: unknown; extra?: string } {
   switch (section) {
     case 'agent': {
       const keys = [...BEHAVIOR_KEYS, 'welcomeMessage', 'agentTransferConditions', 'stopAiAfterHandoff', 'silentAgentHandoff'] as const
@@ -98,9 +115,18 @@ function sectionPlan(section: PocReviseSection, current: PocConfig, clientName: 
       }
     }
     case 'labels':
-      return { shown: current.labels, extra: CONVERSIONS_TASK, schema: pick(['labels']), apply: (d) => ({ kind: 'section', patch: { labels: labelsFromAi(d.labels) } }) }
+      return {
+        shown: current.labels,
+        extra: CONVERSIONS_TASK,
+        schema: pick(['labels']),
+        apply: (d) => ({ kind: 'section', patch: { labels: labelsFromAi(d.labels) } }),
+      }
     case 'pipeline':
-      return { shown: current.pipeline.map(({ status, condition }) => ({ status, condition })), schema: pick(['pipeline']), apply: (d) => ({ kind: 'section', patch: { pipeline: pipelineFromAi(d.pipeline) } }) }
+      return {
+        shown: current.pipeline.map(({ status, condition }) => ({ status, condition })),
+        schema: pick(['pipeline']),
+        apply: (d) => ({ kind: 'section', patch: { pipeline: pipelineFromAi(d.pipeline) } }),
+      }
     case 'knowledgeBase': {
       const { files, ...kb } = current.knowledgeBase
       return {
@@ -113,12 +139,18 @@ function sectionPlan(section: PocReviseSection, current: PocConfig, clientName: 
     case 'apiIntegrations':
       return {
         shown: apiIntegrationsForAi(current.apiIntegrations),
-        extra: 'Keep the name of an integration unless the instruction asks to rename it (its API key and webhook are matched by name). aiInputJson is a JSON Schema as a JSON string.',
+        extra:
+          'Keep the name of an integration unless the instruction asks to rename it (its API key and webhook are matched by name). aiInputJson is a JSON Schema as a JSON string.',
         schema: pick(['apiIntegrations']),
         apply: (d) => ({ kind: 'section', patch: { apiIntegrations: apiIntegrationsFromAi(d.apiIntegrations, current.apiIntegrations, clientName) } }),
       }
     case 'crm':
-      return { shown: { boards: current.crm.boards.map(boardToAi) }, extra: CRM_TASK, schema: obj({ crm: crmSchema }), apply: (d) => ({ kind: 'section', patch: { crm: crmFromAi(d.crm) } }) }
+      return {
+        shown: { boards: current.crm.boards.map(boardToAi) },
+        extra: CRM_TASK,
+        schema: obj({ crm: crmSchema }),
+        apply: (d) => ({ kind: 'section', patch: { crm: crmFromAi(d.crm) } }),
+      }
     case 'flow':
       return {
         shown: { flowchart: current.flow.mermaid, happyCases: current.flow.happyCases },
@@ -146,7 +178,8 @@ const clampFieldText = (field: (typeof POC_REVISE_FIELDS)[number], text: string)
 export function revisePlan(t: PocReviseTarget, current: PocConfig, pocName: string, clientName: string): RevisePlan {
   const label = reviseTargetLabel(current, t)
   if (t.kind === 'field') {
-    if (PER_ITEM_FIELDS.has(t.field) && !isExistingItem(current, t)) throw new HttpError(400, `That ${FIELD_LABELS[t.field]} no longer exists — refresh and try again`)
+    if (PER_ITEM_FIELDS.has(t.field) && !isExistingItem(current, t))
+      throw new HttpError(400, `That ${FIELD_LABELS[t.field]} no longer exists — refresh and try again`)
     return {
       task: [
         `Revise the "${label}" text of the POC "${pocName}" of this project.`,
@@ -188,7 +221,10 @@ function isExistingItem(current: PocConfig, t: Extract<PocReviseTarget, { kind: 
 
 /** The revision applied to the draft must still be a valid POC (length limits, URLs, names). */
 export function validateRevision(current: PocConfig, t: PocReviseTarget, revision: PocRevision): void {
-  const next = revision.kind === 'field' && t.kind === 'field' ? withFieldText(current, t, revision.text) : { ...current, ...(revision.kind === 'section' ? revision.patch : {}) }
+  const next =
+    revision.kind === 'field' && t.kind === 'field'
+      ? withFieldText(current, t, revision.text)
+      : { ...current, ...(revision.kind === 'section' ? revision.patch : {}) }
   const parsed = pocConfig.safeParse(next)
   if (!parsed.success) {
     const issue = parsed.error.issues[0]

@@ -77,7 +77,10 @@ async function callWorkflowModel(req: WorkflowRequest, task: string, effort?: Ef
 
 async function tooLarge(req: WorkflowRequest): Promise<HttpError> {
   const model = await activeModel().catch(() => null)
-  return new HttpError(502, cutOffMessage(`The n8n workflow ${req.label}`, req.maxTokens, model?.maxOutput ?? null, 'or ask for fewer steps (e.g. "maksimal 8 node")'))
+  return new HttpError(
+    502,
+    cutOffMessage(`The n8n workflow ${req.label}`, req.maxTokens, model?.maxOutput ?? null, 'or ask for fewer steps (e.g. "maksimal 8 node")'),
+  )
 }
 
 /**
@@ -85,11 +88,17 @@ async function tooLarge(req: WorkflowRequest): Promise<HttpError> {
  * ends (no progress, and heavy on the proxy); text streams through as it is written. When the answer is cut
  * off it asks once more for a compact workflow with less thinking, which usually fits.
  */
-export async function writeWorkflowAsText(req: WorkflowRequest, call: CallModel = (task, effort) => callWorkflowModel(req, task, effort)): Promise<{ data: Record<string, unknown> }> {
+export async function writeWorkflowAsText(
+  req: WorkflowRequest,
+  call: CallModel = (task, effort) => callWorkflowModel(req, task, effort),
+): Promise<{ data: Record<string, unknown> }> {
   let result = await call(req.task)
   if (result.stopReason === 'max_tokens') {
     // Without this the retry asks for a compact workflow and for the maximalist rules in the same turn.
-    const relaxed = req.task.split('\n').filter((line) => line.trim() !== FOLLOW_RULES).join('\n')
+    const relaxed = req.task
+      .split('\n')
+      .filter((line) => line.trim() !== FOLLOW_RULES)
+      .join('\n')
     result = await call(`${relaxed}\n\n${COMPACT_RETRY}`, 'low')
   }
   if (result.stopReason === 'max_tokens') throw await tooLarge(req)

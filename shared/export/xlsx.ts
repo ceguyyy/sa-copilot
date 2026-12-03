@@ -1,10 +1,4 @@
-import type {
-  AssessmentContent,
-  DocType,
-  TimelineContent,
-  TorContent,
-  UserJourneyContent,
-} from '../schemas.ts'
+import type { AssessmentContent, DocType, TimelineContent, TorContent, UserJourneyContent } from '../schemas.ts'
 import { computeSchedule, weeksCovered } from '../timeline.ts'
 
 type Workbook = import('exceljs').Workbook
@@ -122,13 +116,26 @@ export const JOURNEY_GUIDE: [string, string, string][] = [
     'Ubah flow diagram yang sudah dibuat ke dalam user journey\n\nTips\n - Berikan nama persona AI Agent & greeting dengan nama user\n - Berikan emoticon untuk percakapan yang lebih interaktif dan menarik\n - Berikan idle respon/followup ketika user dalam 5 menit tidak mengirimkan pesan di beberapa kondisi yang diinginkan\n - Validasi untuk inputan seperti nomor telepon, email, dan item lain dengan data sensitif seperti nomor tagihan, id dll\n - Berikan respon ketika kondisi error API jika terdapat hit API',
     'User journey berisi redaksional dan konten AI Agent yang akan ditampilkan. Masing-masing topik yang sifatnya flowbased / menu dapat dibuat di sheet yang berbeda.\n\nDefault header user journey:\n1. Script No — nomor script\n2. Parent — turunan dari script lain: nomor script, random (bisa diakses di state mana saja), root (awal sesi)\n3. Scenario — nama skenario/activity\n4. Trigger / Condition — sample input user atau kondisi yang dibaca sistem\n5. Ekspektasi Respon — respon AI Agent; data dinamis dari API ditulis [variabel], mis. [name user]\n6. Note — terhubung API (GET/POST), pengecekan status, validasi, set label, routing teams, dll',
   ],
-  ['3', 'Tambahkan sheet topik terpisah untuk konten knowledge seperti FAQ, Produk, Promo, atau Lokasi Cabang (jika tidak terhubung dengan API atau sebagai freetext)', 'Sesuaikan dengan format yang tersedia'],
-  ['4', 'Konsultasikan flow AI Agent Anda dengan Tim Cekat', 'Setelah flow AI Agent selesai diisi, tim konsultan Cekat akan mereview dan memproses kebutuhan Anda.'],
+  [
+    '3',
+    'Tambahkan sheet topik terpisah untuk konten knowledge seperti FAQ, Produk, Promo, atau Lokasi Cabang (jika tidak terhubung dengan API atau sebagai freetext)',
+    'Sesuaikan dengan format yang tersedia',
+  ],
+  [
+    '4',
+    'Konsultasikan flow AI Agent Anda dengan Tim Cekat',
+    'Setelah flow AI Agent selesai diisi, tim konsultan Cekat akan mereview dan memproses kebutuhan Anda.',
+  ],
 ]
 
 /** Excel sheet names: max 31 chars, no []:*?/\ and unique within the workbook. */
 export function journeySheetName(name: string, used: Set<string>): string {
-  const base = (name.replace(/[[\]:*?/\\]/g, ' ').replace(/\s+/g, ' ').trim() || 'Topic').slice(0, 31)
+  const base = (
+    name
+      .replace(/[[\]:*?/\\]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || 'Topic'
+  ).slice(0, 31)
   let candidate = base
   for (let n = 2; used.has(candidate.toLowerCase()); n++) candidate = `${base.slice(0, 31 - String(n).length - 1)} ${n}`
   used.add(candidate.toLowerCase())

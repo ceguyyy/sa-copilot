@@ -152,15 +152,18 @@ export class LoginCallbackError extends Error {}
 export async function finishLogin(state: string | undefined, code: string | undefined): Promise<string> {
   const login = state ? pending.get(state) : undefined
   if (state) pending.delete(state)
-  if (!login || login.expires < Date.now()) throw new LoginCallbackError('This login link has expired or was already used. Start the login again from Settings.')
+  if (!login || login.expires < Date.now())
+    throw new LoginCallbackError('This login link has expired or was already used. Start the login again from Settings.')
   if (!code) throw new LoginCallbackError('The server did not return an authorization code.')
   await auth(new StoredOAuthProvider(login.serverId, login.serverUrl), { serverUrl: login.serverUrl, authorizationCode: code })
   return login.serverId
 }
 
 /** Read-only verbs and the few harmless session tools a logged-in account server may expose to the AI. */
-const READ_NAME = /(^|_)(list|get|count|check|find|search|read|discover|ping|healthz|research|resolve|validate|structure|metric|metrics|detail|trend|status)(_|$)/
-const WRITE_NAME = /(^|_)(create|update|delete|save|apply|connect|disconnect|install|propose|undo|claim|move|import|duplicate|publish|retry|test|change|add|rename|build|configure|setup_conversions|manage|lock|send|remove|set|post|upload)(_|$)/
+const READ_NAME =
+  /(^|_)(list|get|count|check|find|search|read|discover|ping|healthz|research|resolve|validate|structure|metric|metrics|detail|trend|status)(_|$)/
+const WRITE_NAME =
+  /(^|_)(create|update|delete|save|apply|connect|disconnect|install|propose|undo|claim|move|import|duplicate|publish|retry|test|change|add|rename|build|configure|setup_conversions|manage|lock|send|remove|set|post|upload)(_|$)/
 const SESSION_TOOLS = /(^|_)(select_business|start_here|setup_guide)$/
 
 /**

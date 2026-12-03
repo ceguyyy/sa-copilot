@@ -29,8 +29,13 @@ describe('renderContextText', () => {
       { no: '2', activity: 'AI Setting', module: '', function: '', pic: '', days: 3, parallel: false },
       { no: '', activity: '', module: '', function: '', pic: '', days: 2, parallel: true },
     ]
-    const ctx = { ...emptyContext(), docs: [{ id: 'd1', type: 'timeline' as const, title: 'Timeline', version: 1, content: { title: 'Timeline', start_date: '', rows, notes: [] } }] }
-    expect(renderContextText(ctx)).toContain('Timeline totals: 6 total mandays (every row, parallel ones included), 5 IT delivery mandays (AI Setting + Integration & APIs), duration 4 working days (1 weeks)')
+    const ctx = {
+      ...emptyContext(),
+      docs: [{ id: 'd1', type: 'timeline' as const, title: 'Timeline', version: 1, content: { title: 'Timeline', start_date: '', rows, notes: [] } }],
+    }
+    expect(renderContextText(ctx)).toContain(
+      'Timeline totals: 6 total mandays (every row, parallel ones included), 5 IT delivery mandays (AI Setting + Integration & APIs), duration 4 working days (1 weeks)',
+    )
     vi.unstubAllEnvs()
   })
 })

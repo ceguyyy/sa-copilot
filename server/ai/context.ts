@@ -80,7 +80,9 @@ export async function loadProjectContext(projectId: string): Promise<ProjectCont
 export async function loadGlobalKnowledgeText(): Promise<string> {
   const [sources, docs] = await Promise.all([
     query<SourceRow>(`select * from sources where project_id is null and enabled and deleted_at is null order by created_at`),
-    query<ProjectContext['knowledgeDocs'][number]>(`${LATEST_DOCS} where p.deleted_at is null and p.archived_at is null and d.is_knowledge order by d.updated_at desc`),
+    query<ProjectContext['knowledgeDocs'][number]>(
+      `${LATEST_DOCS} where p.deleted_at is null and p.archived_at is null and d.is_knowledge order by d.updated_at desc`,
+    ),
   ])
   const parts = ['# GLOBAL KNOWLEDGE (Cekat products, pricing, standard practice)']
   for (const s of sources) if (s.extracted_text?.trim()) parts.push(sourceBlock(s))
@@ -114,9 +116,18 @@ export function renderContextText(ctx: ProjectContext): string {
     parts.push(`# ${title}`)
     for (const s of withText) parts.push(sourceBlock(s))
   }
-  section('CLIENT REQUIREMENTS', ctx.sources.filter((s) => s.kind === 'requirement'))
-  section('PROJECT KNOWLEDGE', ctx.sources.filter((s) => s.kind === 'knowledge' && s.project_id))
-  section('GLOBAL KNOWLEDGE (Cekat products, pricing, standard practice)', ctx.sources.filter((s) => !s.project_id))
+  section(
+    'CLIENT REQUIREMENTS',
+    ctx.sources.filter((s) => s.kind === 'requirement'),
+  )
+  section(
+    'PROJECT KNOWLEDGE',
+    ctx.sources.filter((s) => s.kind === 'knowledge' && s.project_id),
+  )
+  section(
+    'GLOBAL KNOWLEDGE (Cekat products, pricing, standard practice)',
+    ctx.sources.filter((s) => !s.project_id),
+  )
 
   const answered = ctx.questions.filter((q) => q.status === 'answered')
   if (answered.length) {
@@ -134,7 +145,9 @@ export function renderContextText(ctx: ProjectContext): string {
   parts.push(CEKAT_CRM_SELECT_RULE, N8N_WORKFLOW_RULES)
 
   if (ctx.knowledgeDocs.length) {
-    parts.push('# REFERENCE DOCUMENTS FROM OTHER PROJECTS (flagged as knowledge — reuse their structure and standard wording, never their client-specific facts)')
+    parts.push(
+      '# REFERENCE DOCUMENTS FROM OTHER PROJECTS (flagged as knowledge — reuse their structure and standard wording, never their client-specific facts)',
+    )
     for (const d of ctx.knowledgeDocs) parts.push(knowledgeDocBlock(d))
   }
 

@@ -57,22 +57,25 @@ export type ParsedWorkflow = { ok: true; workflow: Record<string, unknown> } | {
 
 export type WorkflowSecret = { path: (string | number)[]; value: unknown; placeholder: string }
 
-const SENSITIVE_KEY = /(api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|client[_-]?secret|private[_-]?key|credential|webhookId|instanceId|secret|token)/i
+const SENSITIVE_KEY =
+  /(api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|client[_-]?secret|private[_-]?key|credential|webhookId|instanceId|secret|token)/i
 
 function redactValue(value: unknown, path: (string | number)[], secrets: WorkflowSecret[]): unknown {
   if (Array.isArray(value)) return value.map((item, index) => redactValue(item, [...path, index], secrets))
   if (!value || typeof value !== 'object') return value
 
-  return Object.fromEntries(Object.entries(value).map(([key, child]) => {
-    const childPath = [...path, key]
-    if (SENSITIVE_KEY.test(key) && child !== null && child !== '') {
-      const index = secrets.length
-      const placeholder = `[REDACTED_SECRET_${index}]`
-      secrets.push({ path: childPath, value: structuredClone(child), placeholder })
-      return [key, placeholder]
-    }
-    return [key, redactValue(child, childPath, secrets)]
-  }))
+  return Object.fromEntries(
+    Object.entries(value).map(([key, child]) => {
+      const childPath = [...path, key]
+      if (SENSITIVE_KEY.test(key) && child !== null && child !== '') {
+        const index = secrets.length
+        const placeholder = `[REDACTED_SECRET_${index}]`
+        secrets.push({ path: childPath, value: structuredClone(child), placeholder })
+        return [key, placeholder]
+      }
+      return [key, redactValue(child, childPath, secrets)]
+    }),
+  )
 }
 
 /** Remove credential-like values from a workflow before sending it to an external model. */
@@ -245,7 +248,11 @@ const DEFAULT_NAME = 'n8n gateway workflow'
 /** Use cases without a cURL are dropped: 1 use case = 1 cURL. */
 function casesFromAi(raw: unknown): PocN8nCase[] {
   return records(raw)
-    .map((c) => ({ action: text(c.action).slice(0, LIMITS.action), title: text(c.title).slice(0, LIMITS.title), curl: cleanCurl(text(c.curl)).slice(0, LIMITS.curl) }))
+    .map((c) => ({
+      action: text(c.action).slice(0, LIMITS.action),
+      title: text(c.title).slice(0, LIMITS.title),
+      curl: cleanCurl(text(c.curl)).slice(0, LIMITS.curl),
+    }))
     .filter((c) => c.curl)
     .slice(0, LIMITS.cases)
 }

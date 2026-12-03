@@ -58,9 +58,7 @@ export const MAX_TOOL_ROUNDS = 8
 export function resolveToolName<T extends { name: string }>(returned: string, defs: T[]): T | undefined {
   const exact = defs.find((d) => d.name === returned)
   if (exact) return exact
-  return defs
-    .filter((d) => returned.startsWith(d.name))
-    .sort((a, b) => b.name.length - a.name.length)[0]
+  return defs.filter((d) => returned.startsWith(d.name)).sort((a, b) => b.name.length - a.name.length)[0]
 }
 
 export class TooManyToolRounds extends Error {

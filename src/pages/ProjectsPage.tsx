@@ -17,8 +17,8 @@ export function ProjectsPage() {
   const [creating, setCreating] = useState(() => params.get('create') === '1')
   const [form, setForm] = useState<ProjectInput>(EMPTY)
   const [archived, setArchived] = useState(false)
-  const archivedProjects = useQuery({queryKey:['projects','archived'],queryFn:projectsApi.archived,enabled:archived})
-  const unarchive = useMutation({mutationFn:projectsApi.unarchive,onSuccess:()=>qc.invalidateQueries()})
+  const archivedProjects = useQuery({ queryKey: ['projects', 'archived'], queryFn: projectsApi.archived, enabled: archived })
+  const unarchive = useMutation({ mutationFn: projectsApi.unarchive, onSuccess: () => qc.invalidateQueries() })
   const projects = useQuery({ queryKey: ['projects'], queryFn: projectsApi.list })
 
   const create = useMutation({
@@ -93,9 +93,35 @@ export function ProjectsPage() {
         </Card>
       )}
 
-      <div className="flex gap-2"><Button variant={archived ? 'outline' : 'primary'} onClick={() => setArchived(false)}>Active projects</Button><Button variant={archived ? 'primary' : 'outline'} onClick={() => setArchived(true)}>Archived projects</Button></div>
+      <div className="flex gap-2">
+        <Button variant={archived ? 'outline' : 'primary'} onClick={() => setArchived(false)}>
+          Active projects
+        </Button>
+        <Button variant={archived ? 'primary' : 'outline'} onClick={() => setArchived(true)}>
+          Archived projects
+        </Button>
+      </div>
       {!archived && <PipelineDashboard />}
-      {archived && <div className="space-y-3"><ErrorNote error={archivedProjects.error ?? unarchive.error} />{archivedProjects.isPending && <Spinner />}{archivedProjects.data?.length === 0 && <Card className="p-8 text-center text-muted">No archived projects.</Card>}{archivedProjects.data?.map(p => <Card key={p.id} className="flex items-center justify-between gap-3 p-5"><div><Link to={`/projects/${p.id}`} className="font-semibold text-forest underline">{p.name}</Link><p className="text-xs text-muted">{p.client_name}</p></div><Button variant="outline" disabled={unarchive.isPending} onClick={() => unarchive.mutate(p.id)}>Unarchive</Button></Card>)}</div>}
+      {archived && (
+        <div className="space-y-3">
+          <ErrorNote error={archivedProjects.error ?? unarchive.error} />
+          {archivedProjects.isPending && <Spinner />}
+          {archivedProjects.data?.length === 0 && <Card className="p-8 text-center text-muted">No archived projects.</Card>}
+          {archivedProjects.data?.map((p) => (
+            <Card key={p.id} className="flex items-center justify-between gap-3 p-5">
+              <div>
+                <Link to={`/projects/${p.id}`} className="font-semibold text-forest underline">
+                  {p.name}
+                </Link>
+                <p className="text-xs text-muted">{p.client_name}</p>
+              </div>
+              <Button variant="outline" disabled={unarchive.isPending} onClick={() => unarchive.mutate(p.id)}>
+                Unarchive
+              </Button>
+            </Card>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

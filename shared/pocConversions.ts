@@ -36,23 +36,92 @@ export const STANDARD_AD_EVENTS: Record<AdPlatform, { group: string; events: str
   meta: [
     {
       group: 'Business messaging',
-      events: ['LeadSubmitted', 'QualifiedLead', 'ViewContent', 'AddToCart', 'InitiateCheckout', 'Purchase', 'OrderCreated', 'OrderShipped', 'OrderDelivered', 'OrderCanceled', 'OrderReturned', 'CartAbandoned', 'RatingProvided', 'ReviewProvided'],
+      events: [
+        'LeadSubmitted',
+        'QualifiedLead',
+        'ViewContent',
+        'AddToCart',
+        'InitiateCheckout',
+        'Purchase',
+        'OrderCreated',
+        'OrderShipped',
+        'OrderDelivered',
+        'OrderCanceled',
+        'OrderReturned',
+        'CartAbandoned',
+        'RatingProvided',
+        'ReviewProvided',
+      ],
     },
     {
       group: 'Standard',
-      events: ['Lead', 'CompleteRegistration', 'Contact', 'Schedule', 'SubmitApplication', 'Subscribe', 'StartTrial', 'AddPaymentInfo', 'AddToWishlist', 'Search', 'FindLocation', 'CustomizeProduct', 'Donate'],
+      events: [
+        'Lead',
+        'CompleteRegistration',
+        'Contact',
+        'Schedule',
+        'SubmitApplication',
+        'Subscribe',
+        'StartTrial',
+        'AddPaymentInfo',
+        'AddToWishlist',
+        'Search',
+        'FindLocation',
+        'CustomizeProduct',
+        'Donate',
+      ],
     },
   ],
   tiktok: [
     {
       group: 'Standard',
-      events: ['SubmitForm', 'Lead', 'Contact', 'ViewContent', 'AddToCart', 'AddToWishlist', 'InitiateCheckout', 'AddPaymentInfo', 'PlaceAnOrder', 'CompletePayment', 'Purchase', 'CompleteRegistration', 'Subscribe', 'StartTrial', 'Schedule', 'SubmitApplication', 'ApplicationApproval', 'ClickButton', 'Download', 'Search', 'FindLocation', 'CustomizeProduct'],
+      events: [
+        'SubmitForm',
+        'Lead',
+        'Contact',
+        'ViewContent',
+        'AddToCart',
+        'AddToWishlist',
+        'InitiateCheckout',
+        'AddPaymentInfo',
+        'PlaceAnOrder',
+        'CompletePayment',
+        'Purchase',
+        'CompleteRegistration',
+        'Subscribe',
+        'StartTrial',
+        'Schedule',
+        'SubmitApplication',
+        'ApplicationApproval',
+        'ClickButton',
+        'Download',
+        'Search',
+        'FindLocation',
+        'CustomizeProduct',
+      ],
     },
   ],
   google: [
     {
       group: 'Conversion goals',
-      events: ['Lead', 'Qualified lead', 'Converted lead', 'Submit lead form', 'Contact', 'Phone call lead', 'Book appointment', 'Request quote', 'Sign-up', 'Subscribe', 'Page view', 'Add to cart', 'Begin checkout', 'Purchase', 'Get directions', 'Outbound click'],
+      events: [
+        'Lead',
+        'Qualified lead',
+        'Converted lead',
+        'Submit lead form',
+        'Contact',
+        'Phone call lead',
+        'Book appointment',
+        'Request quote',
+        'Sign-up',
+        'Subscribe',
+        'Page view',
+        'Add to cart',
+        'Begin checkout',
+        'Purchase',
+        'Get directions',
+        'Outbound click',
+      ],
     },
   ],
 }
@@ -131,7 +200,11 @@ export function normalizeSdkEvents(raw: unknown): SdkEvent[] {
 export function sdkEventsFromAi(raw: unknown): SdkEvent[] {
   return normalizeSdkEvents(raw)
     .filter((e) => e.name.trim())
-    .map((e) => ({ ...e, key: SDK_EVENT_KEY_RE.test(e.key) ? e.key : sdkEventKeyFrom(e.key || e.name), properties: e.properties.filter((p) => SDK_EVENT_KEY_RE.test(p.key)) }))
+    .map((e) => ({
+      ...e,
+      key: SDK_EVENT_KEY_RE.test(e.key) ? e.key : sdkEventKeyFrom(e.key || e.name),
+      properties: e.properties.filter((p) => SDK_EVENT_KEY_RE.test(p.key)),
+    }))
 }
 
 /** One SDK event as readable text, for the version diff and the project markdown. */

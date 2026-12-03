@@ -27,7 +27,15 @@ const stepSchema = obj({
     title: str('WhatsApp Flow form title'),
     description: str(),
     buttonText: str(),
-    fields: arr(obj({ id: str('snake_case'), label: str(), type: { type: 'string', enum: ['text', 'select', 'date', 'radio', 'checkbox'] }, placeholder: str(), options: arr(str()) })),
+    fields: arr(
+      obj({
+        id: str('snake_case'),
+        label: str(),
+        type: { type: 'string', enum: ['text', 'select', 'date', 'radio', 'checkbox'] },
+        placeholder: str(),
+        options: arr(str()),
+      }),
+    ),
     submitResponseText: str(),
   }),
 })
@@ -56,7 +64,7 @@ export async function generateDemoScenarios(body: unknown, out: Stream): Promise
     system: [BASE_SYSTEM, renderContextText(ctx)],
     task: [
       `Create ${req.count} demo scenarios for the Cekat Healthcare demo app, showing THIS client's most important use cases (take them from the requirements, the pitch deck mockups and the TOR).`,
-      'Each scenario is a realistic WhatsApp conversation between a patient/customer and the client\'s AI agent, in the project language, with fake but plausible names and data. Use a card (enableCard) when showing a booking/result summary and a WhatsApp Flow form (enableFlow) when collecting several fields; otherwise set them false and leave their contents empty.',
+      "Each scenario is a realistic WhatsApp conversation between a patient/customer and the client's AI agent, in the project language, with fake but plausible names and data. Use a card (enableCard) when showing a booking/result summary and a WhatsApp Flow form (enableFlow) when collecting several fields; otherwise set them false and leave their contents empty.",
       'Only show Cekat features that exist (check the documentation tools when unsure). Mix INBOUND_USER and OUTBOUND_SYSTEM (reminders, results) where it fits.',
       req.instruction && `Instruction from the SA: ${req.instruction}`,
     ]

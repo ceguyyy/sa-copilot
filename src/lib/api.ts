@@ -1,4 +1,4 @@
-import type {SaEnvironment,SaVariable} from '../../shared/saWorkspace.ts'
+import type { SaEnvironment, SaVariable } from '../../shared/saWorkspace.ts'
 // Data access layer (repository pattern) — every call to the local server's REST API lives here.
 import type { AnyDocContent, DocType } from '../../shared/schemas.ts'
 import type { Theme, ThemeMode } from '../../shared/theme.ts'
@@ -11,59 +11,92 @@ import type { DesktopStatus } from '../../electron/bridge.ts'
 import type { InboxItem } from '../../shared/inbox.ts'
 import type { SaRequest, SaResponse, SaEndpoint, SaSaved, SaVersion, SaHistory, SaExecution, SaCollection, SaAssertionRule } from '../../shared/saPostman.ts'
 
-export interface SaVaultStatus {configured:boolean;unlocked:boolean;entries:{name:string;updatedAt:string}[]}
+export interface SaVaultStatus {
+  configured: boolean
+  unlocked: boolean
+  entries: { name: string; updatedAt: string }[]
+}
 export const saPostmanApi = {
-  vault:()=>request<SaVaultStatus>('Load secret vault','/sapostman/vault'),
-  unlockVault:(password:string)=>send<SaVaultStatus>('Unlock vault','POST','/sapostman/vault/unlock',{password}),
-  resetVault:(password:string)=>send<SaVaultStatus>('Reset vault','POST','/sapostman/vault/reset',{password,confirmation:'RESET'}),
-  lockVault:()=>send('Lock vault','POST','/sapostman/vault/lock'),
-  saveSecret:(name:string,value:string)=>send('Save secret','PUT','/sapostman/vault',{name,value}),
-  deleteSecret:(name:string)=>send('Delete secret','DELETE',`/sapostman/vault/${encodeURIComponent(name)}`),
-  cancelExecution:(id:string)=>send('Cancel request','POST',`/sapostman/executions/${id}/cancel`),
-  environments:()=>request<SaEnvironment[]>('Load environments','/sapostman/environments'),
-  createEnvironment:(name:string,variables:SaVariable[]=[])=>send<SaEnvironment>('Create environment','POST','/sapostman/environments',{name,variables}),
-  updateEnvironment:(env:SaEnvironment)=>send<SaEnvironment>('Update environment','PUT',`/sapostman/environments/${env.id}`,{name:env.name,variables:env.variables,expectedVersion:env.version,expectedUpdatedAt:env.updated_at}),
-  deleteEnvironment:(id:string)=>send('Delete environment','DELETE',`/sapostman/environments/${id}`),
-  updateCollection:(c:SaCollection)=>send<SaCollection>('Update collection','PUT',`/sapostman/collections/${c.id}`,{name:c.name,variables:c.variables,expectedVersion:c.version,expectedUpdatedAt:c.updated_at}),
-  importCollection:(data:{name:string;variables:SaVariable[];endpoints:SaEndpoint[]})=>send<{collection:SaCollection;count:number}>('Import APIs','POST','/sapostman/import',data),
-  preview:(e:SaEndpoint)=>send<SaRequest & {binaryBytes:number;timeoutMs:number}>('Preview request','POST','/sapostman/preview',e),
-  collections:()=>request<SaCollection[]>('Load collections','/sapostman/collections'),
-  createCollection:(name:string)=>send<SaCollection>('Add collection','POST','/sapostman/collections',{name}),
-  renameCollection:(id:string,name:string)=>send<SaCollection>('Rename collection','PUT',`/sapostman/collections/${id}`,{name}),
-  deleteCollection:(id:string)=>send('Delete collection','DELETE',`/sapostman/collections/${id}`),
-  exportCollection:(id:string)=>request<{format:string;version:number;name:string;endpoints:SaEndpoint[]}>('Export collection',`/sapostman/collections/${id}/export`),
+  vault: () => request<SaVaultStatus>('Load secret vault', '/sapostman/vault'),
+  unlockVault: (password: string) => send<SaVaultStatus>('Unlock vault', 'POST', '/sapostman/vault/unlock', { password }),
+  resetVault: (password: string) => send<SaVaultStatus>('Reset vault', 'POST', '/sapostman/vault/reset', { password, confirmation: 'RESET' }),
+  lockVault: () => send('Lock vault', 'POST', '/sapostman/vault/lock'),
+  saveSecret: (name: string, value: string) => send('Save secret', 'PUT', '/sapostman/vault', { name, value }),
+  deleteSecret: (name: string) => send('Delete secret', 'DELETE', `/sapostman/vault/${encodeURIComponent(name)}`),
+  cancelExecution: (id: string) => send('Cancel request', 'POST', `/sapostman/executions/${id}/cancel`),
+  environments: () => request<SaEnvironment[]>('Load environments', '/sapostman/environments'),
+  createEnvironment: (name: string, variables: SaVariable[] = []) =>
+    send<SaEnvironment>('Create environment', 'POST', '/sapostman/environments', { name, variables }),
+  updateEnvironment: (env: SaEnvironment) =>
+    send<SaEnvironment>('Update environment', 'PUT', `/sapostman/environments/${env.id}`, {
+      name: env.name,
+      variables: env.variables,
+      expectedVersion: env.version,
+      expectedUpdatedAt: env.updated_at,
+    }),
+  deleteEnvironment: (id: string) => send('Delete environment', 'DELETE', `/sapostman/environments/${id}`),
+  updateCollection: (c: SaCollection) =>
+    send<SaCollection>('Update collection', 'PUT', `/sapostman/collections/${c.id}`, {
+      name: c.name,
+      variables: c.variables,
+      expectedVersion: c.version,
+      expectedUpdatedAt: c.updated_at,
+    }),
+  importCollection: (data: { name: string; variables: SaVariable[]; endpoints: SaEndpoint[] }) =>
+    send<{ collection: SaCollection; count: number }>('Import APIs', 'POST', '/sapostman/import', data),
+  preview: (e: SaEndpoint) => send<SaRequest & { binaryBytes: number; timeoutMs: number }>('Preview request', 'POST', '/sapostman/preview', e),
+  collections: () => request<SaCollection[]>('Load collections', '/sapostman/collections'),
+  createCollection: (name: string) => send<SaCollection>('Add collection', 'POST', '/sapostman/collections', { name }),
+  renameCollection: (id: string, name: string) => send<SaCollection>('Rename collection', 'PUT', `/sapostman/collections/${id}`, { name }),
+  deleteCollection: (id: string) => send('Delete collection', 'DELETE', `/sapostman/collections/${id}`),
+  exportCollection: (id: string) =>
+    request<{ format: string; version: number; name: string; endpoints: SaEndpoint[] }>('Export collection', `/sapostman/collections/${id}/export`),
   send: (input: SaRequest) => send<SaResponse>('Send API request', 'POST', '/sapostman/send', input),
-  execute: (input: SaEndpoint,executionId?:string) => send<SaExecution>('Send API request', 'POST', `/sapostman/execute${executionId?`?executionId=${encodeURIComponent(executionId)}`:''}`, input),
-  list: () => request<SaSaved[]>('Load saved endpoints','/sapostman/requests'),
-  create: (input:SaEndpoint) => send<SaSaved>('Save endpoint','POST','/sapostman/requests',input),
-  update: (id:string,expectedVersion:number,config:SaEndpoint) => send<SaSaved>('Update endpoint','PUT',`/sapostman/requests/${id}`,{expectedVersion,config}),
-  trashRequests:(ids:string[])=>send<{deleted:boolean;moved:number}>('Move APIs to Trash','POST','/sapostman/requests/trash',{ids}),
-  remove: (id:string) => send('Delete endpoint','DELETE',`/sapostman/requests/${id}`),
-  versions: (id:string) => request<SaVersion[]>('Load versions',`/sapostman/requests/${id}/versions`),
-  history: () => request<(Omit<SaHistory,'response'> & {summary:{status?:number;durationMs?:number}})[]>('Load send history','/sapostman/history'),
-  historyItem: (id:string) => request<SaHistory>('Load sent request',`/sapostman/history/${id}`),
-  removeHistory: (id:string) => send('Delete send history','DELETE',`/sapostman/history/${id}`),
-  assertions: (input:{prompt:string;endpoint:SaEndpoint;response:string}) => send<{rules:SaAssertionRule[];note:string}>('Generate checks','POST','/sapostman/assertions',input),
-  publishMock: (requestId:string) => send<{url:string;flowId:string}>('Publish mock to Cekat','POST',`/sapostman/requests/${requestId}/mock/publish`,{}),
-  assist: (input:{mode:'generate'|'trace'|'docs'|'ask';history?:{role:'user'|'assistant';content:string}[];prompt:string;endpoint:SaEndpoint;response:string;error:string}) => send<{explanation:string;curl:string;docs:string}>('Ask SAPostman AI','POST','/sapostman/assist',input),
+  execute: (input: SaEndpoint, executionId?: string) =>
+    send<SaExecution>('Send API request', 'POST', `/sapostman/execute${executionId ? `?executionId=${encodeURIComponent(executionId)}` : ''}`, input),
+  list: () => request<SaSaved[]>('Load saved endpoints', '/sapostman/requests'),
+  create: (input: SaEndpoint) => send<SaSaved>('Save endpoint', 'POST', '/sapostman/requests', input),
+  update: (id: string, expectedVersion: number, config: SaEndpoint) =>
+    send<SaSaved>('Update endpoint', 'PUT', `/sapostman/requests/${id}`, { expectedVersion, config }),
+  trashRequests: (ids: string[]) => send<{ deleted: boolean; moved: number }>('Move APIs to Trash', 'POST', '/sapostman/requests/trash', { ids }),
+  remove: (id: string) => send('Delete endpoint', 'DELETE', `/sapostman/requests/${id}`),
+  versions: (id: string) => request<SaVersion[]>('Load versions', `/sapostman/requests/${id}/versions`),
+  history: () => request<(Omit<SaHistory, 'response'> & { summary: { status?: number; durationMs?: number } })[]>('Load send history', '/sapostman/history'),
+  historyItem: (id: string) => request<SaHistory>('Load sent request', `/sapostman/history/${id}`),
+  removeHistory: (id: string) => send('Delete send history', 'DELETE', `/sapostman/history/${id}`),
+  assertions: (input: { prompt: string; endpoint: SaEndpoint; response: string }) =>
+    send<{ rules: SaAssertionRule[]; note: string }>('Generate checks', 'POST', '/sapostman/assertions', input),
+  publishMock: (requestId: string) =>
+    send<{ url: string; flowId: string }>('Publish mock to Cekat', 'POST', `/sapostman/requests/${requestId}/mock/publish`, {}),
+  assist: (input: {
+    mode: 'generate' | 'trace' | 'docs' | 'ask'
+    history?: { role: 'user' | 'assistant'; content: string }[]
+    prompt: string
+    endpoint: SaEndpoint
+    response: string
+    error: string
+  }) => send<{ explanation: string; curl: string; docs: string }>('Ask SAPostman AI', 'POST', '/sapostman/assist', input),
 }
 
 export const inboxApi = {
-  list: () => request<InboxItem[]>('Load inbox','/inbox'),
-  mark: (items:Pick<InboxItem,'id'|'token'>[],read:boolean) => send<void>('Update inbox','POST','/inbox/read',{items:items.map(({id,token})=>({id,token})),read}),
+  list: () => request<InboxItem[]>('Load inbox', '/inbox'),
+  mark: (items: Pick<InboxItem, 'id' | 'token'>[], read: boolean) =>
+    send<void>('Update inbox', 'POST', '/inbox/read', { items: items.map(({ id, token }) => ({ id, token })), read }),
 }
 
 export const connectionsApi = {
   getConfig: () => request<DesktopStatus>('Load connections', '/connections'),
-  saveConfig: (patch:ConfigPatch) => send<DesktopStatus>('Save connections', 'PUT', '/connections',patch),
+  saveConfig: (patch: ConfigPatch) => send<DesktopStatus>('Save connections', 'PUT', '/connections', patch),
 }
 
 export const enhancementApi = {
   get: (id: string) => request<EnhancementBatch>('Load revision batch', `/enhancement/${id}`),
   items: (projectId: string) => request<EnhancementItem[]>('Load revision items', `/projects/${projectId}/enhancement/items`),
   history: (projectId: string) => request<EnhancementBatch[]>('Load revision batches', `/projects/${projectId}/enhancement/batches`),
-  create: (projectId: string, input: { prompt: string; rules: string; targets: string[]; context: string[] }) => send<EnhancementBatch>('Create revision batch', 'POST', `/projects/${projectId}/enhancement/batches`, input),
-  resolutions: (id: string, resolutions: Record<string, string>) => send<EnhancementBatch>('Save conflict decisions', 'PATCH', `/enhancement/${id}/resolutions`, { resolutions }),
+  create: (projectId: string, input: { prompt: string; rules: string; targets: string[]; context: string[] }) =>
+    send<EnhancementBatch>('Create revision batch', 'POST', `/projects/${projectId}/enhancement/batches`, input),
+  resolutions: (id: string, resolutions: Record<string, string>) =>
+    send<EnhancementBatch>('Save conflict decisions', 'PATCH', `/enhancement/${id}/resolutions`, { resolutions }),
   apply: (id: string, accepted: string[]) => send<EnhancementBatch>('Apply revision batch', 'POST', `/enhancement/${id}/apply`, { accepted }),
   undo: (id: string) => send<EnhancementBatch>('Undo revision batch', 'POST', `/enhancement/${id}/undo`),
 }
@@ -74,22 +107,51 @@ export const maintenanceApi = {
   upgrade: (commit: string) => send<UpdateStatus>('Upgrade', 'POST', '/updates/upgrade', { commit }),
   cloud: () => request<CloudStatus>('Load cloud status', '/cloud'),
   push: () => send<{ revision: number }>('Upload cloud backup', 'POST', '/cloud/push'),
-  pull: (revision: number) => send<{ revision: number; safetyBackup: string }>('Download cloud backup', 'POST', '/cloud/pull', { revision, confirm: 'RESTORE' }),
+  pull: (revision: number) =>
+    send<{ revision: number; safetyBackup: string }>('Download cloud backup', 'POST', '/cloud/pull', { revision, confirm: 'RESTORE' }),
 }
 
 export const activityApi = { list: () => request<AiActivity[]>('Load AI activity', '/ai/activity') }
-export interface ReviewAlert { id: string; target_kind: string; target_id: string; project_id: string; title: string; reason: string; changed_at: string; change_no: number }
-export interface EvidenceReference { kind: string; id: string; name: string; version?: number; fingerprint?: string; projectId?: string | null }
-export interface SearchHit { kind: string; id: string; project_id: string | null; title: string; excerpt: string | null }
-export interface SkillRelease { release: string; builtin: SkillInput; installed: (Skill & { customized: boolean; available: boolean; release_key: string | null })[] }
+export interface ReviewAlert {
+  id: string
+  target_kind: string
+  target_id: string
+  project_id: string
+  title: string
+  reason: string
+  changed_at: string
+  change_no: number
+}
+export interface EvidenceReference {
+  kind: string
+  id: string
+  name: string
+  version?: number
+  fingerprint?: string
+  projectId?: string | null
+}
+export interface SearchHit {
+  kind: string
+  id: string
+  project_id: string | null
+  title: string
+  excerpt: string | null
+}
+export interface SkillRelease {
+  release: string
+  builtin: SkillInput
+  installed: (Skill & { customized: boolean; available: boolean; release_key: string | null })[]
+}
 export const workspaceApi = {
   search: (q: string) => request<SearchHit[]>('Search workspace', `/workspace/search?q=${encodeURIComponent(q)}`),
   reviews: (id: string) => request<ReviewAlert[]>('Load review alerts', `/projects/${id}/review-alerts`),
   reviewed: (alert: ReviewAlert) => send('Mark reviewed', 'POST', `/review-alerts/${alert.id}/reviewed`, { change_no: alert.change_no }),
-  sourceEvidence: (fingerprint: string) => request<{ name: string; body: string; captured_at: string }>('Load source snapshot', `/evidence/sources/${fingerprint}`),
+  sourceEvidence: (fingerprint: string) =>
+    request<{ name: string; body: string; captured_at: string }>('Load source snapshot', `/evidence/sources/${fingerprint}`),
   evidence: (id: string) => request<{ version_no: number; context_refs: EvidenceReference[] }[]>('Load evidence', `/documents/${id}/evidence`),
   releases: () => request<SkillRelease[]>('Load built-in releases', '/skills/releases'),
-  applyRelease: (release: string, mode: 'copy' | 'replace', skill?: Skill) => send<Skill>('Apply skill release', 'POST', '/skills/releases/apply', { release, mode, id: skill?.id, expected: skill?.updated_at }),
+  applyRelease: (release: string, mode: 'copy' | 'replace', skill?: Skill) =>
+    send<Skill>('Apply skill release', 'POST', '/skills/releases/apply', { release, mode, id: skill?.id, expected: skill?.updated_at }),
   skillHistory: (id: string) => request<{ id: string; created_at: string; snapshot: Skill }[]>('Load skill history', `/skills/${id}/history`),
 }
 import type {
@@ -128,7 +190,9 @@ async function request<T>(what: string, path: string, init: RequestInit = {}): P
   }
   if (!res.ok) {
     if (res.status === 404 && path === '/connections') {
-      throw new Error('Connections API is unavailable in the running server. Restart the SA Copilot backend with the latest code (npm run serve), then reload this page. For a desktop build, rebuild the server bundle and restart the app.')
+      throw new Error(
+        'Connections API is unavailable in the running server. Restart the SA Copilot backend with the latest code (npm run serve), then reload this page. For a desktop build, rebuild the server bundle and restart the app.',
+      )
     }
     const body = await res.json().catch(() => null)
     throw new Error(`${what}: ${body?.error ?? res.statusText}`)
@@ -160,11 +224,17 @@ export const projectsApi = {
 }
 
 export interface TrashItem {
-  kind: 'project' | 'source' | 'sa-request'; id: string; name: string; project_name: string | null;
-  project_id: string | null; deleted_at: string; expires_at: string; expired: boolean
+  kind: 'project' | 'source' | 'sa-request'
+  id: string
+  name: string
+  project_name: string | null
+  project_id: string | null
+  deleted_at: string
+  expires_at: string
+  expired: boolean
 }
 export const trashApi = {
-  list: () => request<{retentionDays:number; items:TrashItem[]}>('Load trash', '/trash'),
+  list: () => request<{ retentionDays: number; items: TrashItem[] }>('Load trash', '/trash'),
   restore: (item: TrashItem) => send('Restore item', 'POST', `/trash/${item.kind}/${item.id}/restore`),
   purge: (item: TrashItem) => send<void>('Delete permanently', 'DELETE', `/trash/${item.kind}/${item.id}`),
 }
@@ -212,8 +282,7 @@ export const documentsApi = {
     return send('Create document', 'POST', '/documents', { projectId, type, title, content, templateId: templateId ?? null })
   },
   rename: (id: string, title: string) => send<DocumentRow>('Rename document', 'PATCH', `/documents/${id}`, { title }),
-  setKnowledge: (id: string, isKnowledge: boolean) =>
-    send<DocumentRow>('Update knowledge flag', 'PATCH', `/documents/${id}`, { is_knowledge: isKnowledge }),
+  setKnowledge: (id: string, isKnowledge: boolean) => send<DocumentRow>('Update knowledge flag', 'PATCH', `/documents/${id}`, { is_knowledge: isKnowledge }),
   listKnowledge: () => request<KnowledgeDocument[]>('Load knowledge documents', '/documents/knowledge'),
   remove: (id: string) => send<void>('Delete document', 'DELETE', `/documents/${id}`),
 }
@@ -252,9 +321,14 @@ export const pocsApi = {
 /** "Create in Cekat" through the logged-in Cekat MCP: preview first, apply after the SA confirms. */
 export type CekatPushPlan = { createEvents: { key: string; label: string }[]; existingEvents: string[]; ruleText: string[]; problems: string[] }
 export type CekatPushPreview =
-  | { kind: 'plan'; plan: CekatPushPlan; cekatCheck: string }
-  | { kind: 'choose-business'; businesses: { id: string; name: string; status: string }[] }
-export type CekatPushResult = { createdEvents: string[]; failedEvents: { key: string; error: string }[]; rulesSaved: number; rulesError: string | null; problems: string[] }
+  { kind: 'plan'; plan: CekatPushPlan; cekatCheck: string } | { kind: 'choose-business'; businesses: { id: string; name: string; status: string }[] }
+export type CekatPushResult = {
+  createdEvents: string[]
+  failedEvents: { key: string; error: string }[]
+  rulesSaved: number
+  rulesError: string | null
+  problems: string[]
+}
 export const cekatPushApi = {
   preview: (pocId: string, config: PocConfig) => send<CekatPushPreview>('Preview in Cekat', 'POST', `/pocs/${pocId}/cekat/preview`, { config }),
   apply: (pocId: string, config: PocConfig) => send<CekatPushResult>('Create in Cekat', 'POST', `/pocs/${pocId}/cekat/apply`, { config }),
@@ -266,7 +340,8 @@ export const pocVersionsApi = {
   create(pocId: string, config: PocConfig, origin: 'manual' | 'ai' | 'restore', note: string): Promise<PocVersion> {
     return send('Save POC version', 'POST', `/pocs/${pocId}/versions`, { config, origin, note })
   },
-  restore: (pocId: string, versionId: string) => send<{ poc: PocRow; version: PocVersion }>('Restore POC version', 'POST', `/pocs/${pocId}/versions/${versionId}/restore`, {}),
+  restore: (pocId: string, versionId: string) =>
+    send<{ poc: PocRow; version: PocVersion }>('Restore POC version', 'POST', `/pocs/${pocId}/versions/${versionId}/restore`, {}),
 }
 
 export const qaRunsApi = {
@@ -279,7 +354,8 @@ export const qaRunsApi = {
 export const qaSuitesApi = {
   list: () => request<QaSuite[]>('Load QA suites', '/qa-suites'),
   create: (name: string) => send<QaSuite>('Create QA suite', 'POST', '/qa-suites', { name }),
-  update: (id: string, patch: Partial<Pick<QaSuite, 'name' | 'livechat_url' | 'context' | 'cases'>>) => send<QaSuite>('Save QA suite', 'PATCH', `/qa-suites/${id}`, patch),
+  update: (id: string, patch: Partial<Pick<QaSuite, 'name' | 'livechat_url' | 'context' | 'cases'>>) =>
+    send<QaSuite>('Save QA suite', 'PATCH', `/qa-suites/${id}`, patch),
   remove: (id: string) => send<void>('Delete QA suite', 'DELETE', `/qa-suites/${id}`),
   knowledge: (id: string) => request<QaKnowledge[]>('Load knowledge', `/qa-suites/${id}/knowledge`),
   addText: (id: string, name: string, text: string) => send<QaKnowledge>('Save knowledge', 'POST', `/qa-suites/${id}/knowledge/text`, { name, text }),
@@ -430,7 +506,8 @@ export interface OpenQuestion {
 }
 
 export const questionsApi = {
-  bulk: (projectId: string, ids: string[], action: 'drop' | 'delete') => send<{ affected: number }>('Update selected questions', 'POST', `/projects/${projectId}/questions/bulk`, { ids, action }),
+  bulk: (projectId: string, ids: string[], action: 'drop' | 'delete') =>
+    send<{ affected: number }>('Update selected questions', 'POST', `/projects/${projectId}/questions/bulk`, { ids, action }),
   list: (projectId: string) => request<OpenQuestion[]>('Load questions', `/projects/${projectId}/questions`),
   create: (projectId: string, input: { question: string; context?: string }) =>
     send<OpenQuestion>('Add question', 'POST', `/projects/${projectId}/questions`, input),
@@ -560,12 +637,16 @@ export const officeApi = {
   status: () => request<{ appUrl: string; connected: boolean; message: string | null }>('Load Claude Office', '/office'),
 }
 
-export interface Account { id: string; email: string }
+export interface Account {
+  id: string
+  email: string
+}
 export const authApi = {
   session: () => request<{ account: Account | null; configured: boolean }>('Load account', '/auth/session'),
   login: (email: string, password: string) => send<{ account: Account }>('Login', 'POST', '/auth/login', { email, password }),
   register: (email: string, password: string) => send<{ account: Account; recoveryCode: string }>('Register', 'POST', '/auth/register', { email, password }),
   recoveryCode: (password: string) => send<{ recoveryCode: string }>('Create recovery code', 'POST', '/auth/recovery-code', { password }),
-  resetPassword: (email: string, recoveryCode: string, password: string) => send<{ message: string }>('Reset password', 'POST', '/auth/reset-password', { email, recoveryCode, password }),
+  resetPassword: (email: string, recoveryCode: string, password: string) =>
+    send<{ message: string }>('Reset password', 'POST', '/auth/reset-password', { email, recoveryCode, password }),
   logout: () => send('Logout', 'POST', '/auth/logout'),
 }

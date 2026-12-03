@@ -13,7 +13,12 @@ const MAX_NEW = 40
 const input = z.object({ projectId: z.string().regex(UUID_RE) })
 
 const schema = obj({
-  questions: arr(obj({ question: str('One question the SA should ask the client, in the project language'), context: str('Which document/section it comes from and what it blocks') })),
+  questions: arr(
+    obj({
+      question: str('One question the SA should ask the client, in the project language'),
+      context: str('Which document/section it comes from and what it blocks'),
+    }),
+  ),
 })
 
 export async function findQuestions(body: unknown, out: Stream): Promise<void> {
@@ -38,7 +43,11 @@ Do NOT repeat questions already listed under OPEN QUESTIONS or answered under CL
     .filter((q) => q.question && !known.has(q.question.toLowerCase()))
     .slice(0, MAX_NEW)
   for (const q of found) {
-    await query(`insert into open_questions (project_id, question, context, origin) values ($1, $2, $3, 'ai')`, [projectId, q.question.slice(0, 2000), q.context.slice(0, 2000)])
+    await query(`insert into open_questions (project_id, question, context, origin) values ($1, $2, $3, 'ai')`, [
+      projectId,
+      q.question.slice(0, 2000),
+      q.context.slice(0, 2000),
+    ])
   }
   out.send({ type: 'result', data: { added: found.length } })
   out.send({ type: 'done' })

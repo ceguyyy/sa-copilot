@@ -44,11 +44,15 @@ function exportLater(run: () => Promise<unknown>): void {
 
 // ---------- projects ----------
 
-api.get('/projects', async (c) => c.json(await query(`select * from projects where deleted_at is null and archived_at is ${c.req.query('archived') === 'true' ? 'not null' : 'null'} order by updated_at desc`)))
-
-api.get('/projects/:id', async (c) =>
-  c.json(notFound(await queryOne('select * from projects where id = $1', [idParam(c)]), 'Project')),
+api.get('/projects', async (c) =>
+  c.json(
+    await query(
+      `select * from projects where deleted_at is null and archived_at is ${c.req.query('archived') === 'true' ? 'not null' : 'null'} order by updated_at desc`,
+    ),
+  ),
 )
+
+api.get('/projects/:id', async (c) => c.json(notFound(await queryOne('select * from projects where id = $1', [idParam(c)]), 'Project')))
 
 api.post('/projects', async (c) => {
   const p = await parseJson(c, projectInput)
@@ -190,13 +194,9 @@ api.delete('/skills/:id', async (c) => {
 
 // ---------- documents & versions ----------
 
-api.get('/projects/:id/documents', async (c) =>
-  c.json(await query('select * from documents where project_id = $1 order by updated_at desc', [idParam(c)])),
-)
+api.get('/projects/:id/documents', async (c) => c.json(await query('select * from documents where project_id = $1 order by updated_at desc', [idParam(c)])))
 
-api.get('/projects/:id/pocs', async (c) =>
-  c.json(await query('select * from pocs where project_id = $1 order by updated_at desc', [idParam(c)])),
-)
+api.get('/projects/:id/pocs', async (c) => c.json(await query('select * from pocs where project_id = $1 order by updated_at desc', [idParam(c)])))
 
 api.get('/pocs/:id', async (c) => c.json(notFound(await queryOne('select * from pocs where id = $1', [idParam(c)]), 'POC')))
 
@@ -229,9 +229,7 @@ api.delete('/pocs/:id', async (c) => {
   return c.body(null, 204)
 })
 
-api.get('/pocs/:id/versions', async (c) =>
-  c.json(await query('select * from poc_versions where poc_id = $1 order by version_no desc', [idParam(c)])),
-)
+api.get('/pocs/:id/versions', async (c) => c.json(await query('select * from poc_versions where poc_id = $1 order by version_no desc', [idParam(c)])))
 
 api.post('/pocs/:id/versions', async (c) => {
   const id = idParam(c)
@@ -275,21 +273,18 @@ api.get('/documents/knowledge', async (c) =>
   ),
 )
 
-api.get('/documents/:id', async (c) =>
-  c.json(notFound(await queryOne('select * from documents where id = $1', [idParam(c)]), 'Document')),
-)
+api.get('/documents/:id', async (c) => c.json(notFound(await queryOne('select * from documents where id = $1', [idParam(c)]), 'Document')))
 
 api.post('/documents', async (c) => {
   const d = await parseJson(c, documentInput)
   const doc = await withTransaction(async (tx) => {
-    const { rows } = await tx.query<{ id: string }>(
-      'insert into documents (project_id, type, title, template_id) values ($1, $2, $3, $4) returning *',
-      [d.projectId, d.type, d.title, d.templateId ?? null],
-    )
-    await tx.query(
-      `insert into document_versions (document_id, content, origin, note) values ($1, $2, 'manual', 'Created manually')`,
-      [rows[0].id, d.content],
-    )
+    const { rows } = await tx.query<{ id: string }>('insert into documents (project_id, type, title, template_id) values ($1, $2, $3, $4) returning *', [
+      d.projectId,
+      d.type,
+      d.title,
+      d.templateId ?? null,
+    ])
+    await tx.query(`insert into document_versions (document_id, content, origin, note) values ($1, $2, 'manual', 'Created manually')`, [rows[0].id, d.content])
     return rows[0]
   })
   exportLater(() => exportDocumentFiles(doc.id))
@@ -319,19 +314,19 @@ api.get('/documents/:id/versions', async (c) =>
 api.post('/documents/:id/versions', async (c) => {
   const id = idParam(c)
   const v = await parseJson(c, versionInput)
-  const row = await queryOne(
-    'insert into document_versions (document_id, content, origin, note) values ($1, $2, $3, $4) returning *',
-    [id, v.content, v.origin, v.note],
-  )
+  const row = await queryOne('insert into document_versions (document_id, content, origin, note) values ($1, $2, $3, $4) returning *', [
+    id,
+    v.content,
+    v.origin,
+    v.note,
+  ])
   exportLater(() => exportDocumentFiles(id))
   return c.json(row, 201)
 })
 
 // ---------- chat ----------
 
-api.get('/projects/:id/messages', async (c) =>
-  c.json(await query('select * from messages where project_id = $1 order by created_at', [idParam(c)])),
-)
+api.get('/projects/:id/messages', async (c) => c.json(await query('select * from messages where project_id = $1 order by created_at', [idParam(c)])))
 
 api.delete('/projects/:id/messages', async (c) => {
   const id = idParam(c)
@@ -379,7 +374,10 @@ api.get('/dashboard', async (c) =>
 /** Builds the .pptx from the deck document's latest version (template slides 31–40 replaced). */
 api.get('/documents/:id/pptx', async (c) => {
   const id = idParam(c)
-  const doc = notFound(await queryOne<{ project_id: string; title: string; type: string }>('select project_id, title, type from documents where id = $1', [id]), 'Document')
+  const doc = notFound(
+    await queryOne<{ project_id: string; title: string; type: string }>('select project_id, title, type from documents where id = $1', [id]),
+    'Document',
+  )
   if (doc.type !== 'deck') throw new HttpError(400, 'Only pitch decks export to PowerPoint')
   const latest = notFound(
     await queryOne<{ content: DeckContent }>('select content from document_versions where document_id = $1 order by version_no desc limit 1', [id]),

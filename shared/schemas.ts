@@ -4,18 +4,7 @@
 
 import { DECK_SCHEMA, deckProblems, emptyDeck, type DeckContent } from './deck/types.ts'
 
-export const DOC_TYPES = [
-  'assessment',
-  'tor',
-  'timeline',
-  'sow_cekat',
-  'sow_cif',
-  'onboarding',
-  'user_journey',
-  'diagram',
-  'custom',
-  'deck',
-] as const
+export const DOC_TYPES = ['assessment', 'tor', 'timeline', 'sow_cekat', 'sow_cif', 'onboarding', 'user_journey', 'diagram', 'custom', 'deck'] as const
 
 export type DocType = (typeof DOC_TYPES)[number]
 
@@ -38,16 +27,7 @@ export const DOC_LABELS: Record<DocType, string> = {
 /** Pipeline order shown on the project overview. Diagrams are free-floating. */
 export const PIPELINE: DocType[] = ['assessment', 'tor', 'timeline', 'sow_cekat', 'sow_cif', 'onboarding', 'user_journey', 'deck']
 
-export const DIAGRAM_KINDS = [
-  'activity',
-  'sequence',
-  'flowchart',
-  'state',
-  'class',
-  'er',
-  'journey',
-  'gantt',
-] as const
+export const DIAGRAM_KINDS = ['activity', 'sequence', 'flowchart', 'state', 'class', 'er', 'journey', 'gantt'] as const
 export type DiagramKind = (typeof DIAGRAM_KINDS)[number]
 
 // ---------- Content types ----------
