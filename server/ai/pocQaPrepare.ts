@@ -5,7 +5,7 @@ import { queryOne } from '../db.ts'
 import { HttpError, UUID_RE } from '../http.ts'
 import { pocConfig } from '../validation.ts'
 import { BASE_SYSTEM, toolEvents } from './common.ts'
-import { loadProjectContext, renderContextText } from './context.ts'
+import { FEATURE_NEEDS, loadProjectContext, renderContextText } from './context.ts'
 import type { Stream } from './stream.ts'
 import { arr, obj, runStructured, str } from './structured.ts'
 import { launchBrowser, lockToLivechat, openLivechat, readContactForm } from '../qa/livechat.ts'
@@ -113,7 +113,7 @@ export async function prepareQa(body: unknown, out: Stream): Promise<void> {
   const cases = pocConfig.parse(poc.config ?? {}).flow.happyCases
   if (!cases.length) throw new HttpError(400, 'No happy cases yet — generate them in Flow & Happy Case first.')
   const ctx = await loadProjectContext(poc.project_id)
-  const plan = await buildQaPlan(req.livechatUrl, cases, [BASE_SYSTEM, renderContextText(ctx)], out)
+  const plan = await buildQaPlan(req.livechatUrl, cases, [BASE_SYSTEM, renderContextText(ctx, FEATURE_NEEDS.pocQa)], out)
   out.send({ type: 'result', data: plan })
   out.send({ type: 'done' })
 }

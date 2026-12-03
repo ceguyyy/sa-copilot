@@ -4,7 +4,7 @@ import { queryOne, withTransaction } from '../db.ts'
 import { HttpError, UUID_RE } from '../http.ts'
 import { pocConfig } from '../validation.ts'
 import { BASE_SYSTEM, toolEvents } from './common.ts'
-import { loadProjectContext, renderContextText } from './context.ts'
+import { FEATURE_NEEDS, loadProjectContext, renderContextText } from './context.ts'
 import type { Stream } from './stream.ts'
 import { arr, obj, runStructured, str } from './structured.ts'
 import { crmFromAi, toPocConfig } from './pocMapping.ts'
@@ -287,7 +287,7 @@ export async function generatePocDraft(body: unknown, out: Stream): Promise<void
   const current = pocConfig.parse(poc.config ?? {})
   const ctx = await loadProjectContext(poc.project_id)
 
-  const system = [BASE_SYSTEM, renderContextText(ctx)]
+  const system = [BASE_SYSTEM, renderContextText(ctx, FEATURE_NEEDS.poc)]
   const onProgress = (chars: number, info?: N8nProgress) => out.send({ type: 'progress', chars, ...info })
   const { next, note } =
     req.scope === 'n8n'

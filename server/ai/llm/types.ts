@@ -66,3 +66,10 @@ export class TooManyToolRounds extends Error {
     super(`The model kept calling tools for ${MAX_TOOL_ROUNDS} rounds without answering — try a more specific request.`)
   }
 }
+
+/** One log line per model call, so prompt-cache hits are visible in the server log. */
+export function logUsage(model: string, usage: { input: number; cached: number; output: number } | null): void {
+  if (!usage) return
+  const pct = usage.input ? Math.round((usage.cached / usage.input) * 100) : 0
+  console.log(`[ai] ${model} input=${usage.input} cached=${usage.cached} (${pct}%) output=${usage.output}`)
+}

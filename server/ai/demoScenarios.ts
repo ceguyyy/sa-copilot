@@ -4,7 +4,7 @@ import { query } from '../db.ts'
 import { cleanScenario } from '../demo.ts'
 import { UUID_RE } from '../http.ts'
 import { BASE_SYSTEM, toolEvents } from './common.ts'
-import { loadProjectContext, renderContextText } from './context.ts'
+import { FEATURE_NEEDS, loadProjectContext, renderContextText } from './context.ts'
 import type { Stream } from './stream.ts'
 import { arr, obj, runStructured, str } from './structured.ts'
 
@@ -61,7 +61,7 @@ export async function generateDemoScenarios(body: unknown, out: Stream): Promise
   const req = input.parse(body)
   const ctx = await loadProjectContext(req.projectId)
   const { data } = await runStructured({
-    system: [BASE_SYSTEM, renderContextText(ctx)],
+    system: [BASE_SYSTEM, renderContextText(ctx, FEATURE_NEEDS.demoScenarios)],
     task: [
       `Create ${req.count} demo scenarios for the Cekat Healthcare demo app, showing THIS client's most important use cases (take them from the requirements, the pitch deck mockups and the TOR).`,
       "Each scenario is a realistic WhatsApp conversation between a patient/customer and the client's AI agent, in the project language, with fake but plausible names and data. Use a card (enableCard) when showing a booking/result summary and a WhatsApp Flow form (enableFlow) when collecting several fields; otherwise set them false and leave their contents empty.",

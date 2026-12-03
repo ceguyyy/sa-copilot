@@ -6,7 +6,7 @@ import { attachmentIds, requestFiles } from '../attachments.ts'
 import { query, queryOne } from '../db.ts'
 import { HttpError, UUID_RE } from '../http.ts'
 import { BASE_SYSTEM, toolEvents } from './common.ts'
-import { loadProjectContext, renderContextText } from './context.ts'
+import { FEATURE_NEEDS, loadProjectContext, renderContextText } from './context.ts'
 import { activeModel } from './models.ts'
 import type { Stream } from './stream.ts'
 import { arr, obj, runStructured, str } from './structured.ts'
@@ -66,7 +66,7 @@ export async function processMeetingNotes(body: unknown, out: Stream): Promise<v
     .join('\n\n')
 
   const { data } = await runStructured({
-    system: [BASE_SYSTEM, renderContextText(ctx)],
+    system: [BASE_SYSTEM, renderContextText(ctx, FEATURE_NEEDS.meeting)],
     task,
     schema,
     resultName: 'meeting summary',

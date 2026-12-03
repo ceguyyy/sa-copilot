@@ -24,7 +24,7 @@ import { prepareQa } from './pocQaPrepare.ts'
 import { runQa, stopQa } from './pocQaRun.ts'
 import { generateSuiteCases, prepareSuiteQa, runSuiteQa } from './qaSuite.ts'
 import { reviewPocN8nWorkflow } from './pocN8nReview.ts'
-import { loadAttachments, loadProjectContext, renderContextText } from './context.ts'
+import { FEATURE_NEEDS, loadAttachments, loadProjectContext, needsForDocument, renderContextText } from './context.ts'
 import { SUBMIT_TOOL, parseJsonObject } from './extract.ts'
 import { resolveEffort, systemPrompt, toolEvents, toolsFor } from './common.ts'
 import { cutOffMessage, runModel, withOutputLimit, type ToolDef } from './llm/index.ts'
@@ -153,7 +153,10 @@ async function handleChat(body: Body, out: Stream) {
 
   const result = await runModel({
     model,
-    system: systemPrompt([withFiles(skill?.instructions, skillFiles), focusNote(body.focus)].filter(Boolean).join('\n\n') || undefined, renderContextText(ctx)),
+    system: systemPrompt(
+      [withFiles(skill?.instructions, skillFiles), focusNote(body.focus)].filter(Boolean).join('\n\n') || undefined,
+      renderContextText(ctx, FEATURE_NEEDS.chat),
+    ),
     turns,
     attachments: [...(await loadAttachments(ctx, model)), ...skillFiles.images, ...files.images],
     tools,
@@ -222,7 +225,11 @@ async function handleGenerate(body: Body, out: Stream) {
 
   const result = await runModel({
     model,
-    system: systemPrompt(withFiles(withFiles(joinInstructions(skill?.instructions, template), skillFiles), templateFiles), renderContextText(ctx)),
+    // Only the documents this deliverable is drafted from, plus its current version and same-type references.
+    system: systemPrompt(
+      withFiles(withFiles(joinInstructions(skill?.instructions, template), skillFiles), templateFiles),
+      renderContextText(ctx, needsForDocument(docType, existing?.id)),
+    ),
     turns: [
       {
         role: 'user',

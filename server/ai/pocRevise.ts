@@ -5,7 +5,7 @@ import { queryOne } from '../db.ts'
 import { HttpError, UUID_RE } from '../http.ts'
 import { pocConfig } from '../validation.ts'
 import { BASE_SYSTEM, toolEvents } from './common.ts'
-import { loadProjectContext, renderContextText } from './context.ts'
+import { FEATURE_NEEDS, loadProjectContext, renderContextText } from './context.ts'
 import { apiIntegrationsForAi, apiIntegrationsFromAi, crmFromAi, knowledgeBaseFromAi, labelsFromAi, pipelineFromAi } from './pocMapping.ts'
 import {
   BEHAVIOR_KEYS,
@@ -243,7 +243,7 @@ export async function revisePoc(body: unknown, out: Stream): Promise<void> {
   const ctx = await loadProjectContext(poc.project_id)
 
   const { data } = await runStructured({
-    system: [BASE_SYSTEM, renderContextText(ctx)],
+    system: [BASE_SYSTEM, renderContextText(ctx, FEATURE_NEEDS.poc)],
     task: [...plan.task, GROUNDING, 'Write in the project language.', `Instruction from the SA: ${req.instruction || NO_INSTRUCTION}`].join('\n\n'),
     schema: plan.schema,
     resultName: plan.resultName,

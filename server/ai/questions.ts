@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { query } from '../db.ts'
 import { HttpError, UUID_RE } from '../http.ts'
 import { BASE_SYSTEM, toolEvents } from './common.ts'
-import { loadProjectContext, renderContextText } from './context.ts'
+import { FEATURE_NEEDS, loadProjectContext, renderContextText } from './context.ts'
 import type { Stream } from './stream.ts'
 import { arr, obj, runStructured, str } from './structured.ts'
 
@@ -27,7 +27,7 @@ export async function findQuestions(body: unknown, out: Stream): Promise<void> {
   if (!ctx.docs.length && !ctx.sources.length) throw new HttpError(400, 'Add requirements or draft a deliverable first')
 
   const { data } = await runStructured({
-    system: [BASE_SYSTEM, renderContextText(ctx)],
+    system: [BASE_SYSTEM, renderContextText(ctx, FEATURE_NEEDS.questions)],
     task: `List the questions the SA still has to ask the client. Sources: anything the documents mark as needing client confirmation (e.g. assessment rows with status needs_confirmation, "TBD", "perlu konfirmasi"), assumptions stated in the SOW/TOR, and requirements too vague to scope or price.
 Do NOT repeat questions already listed under OPEN QUESTIONS or answered under CLIENT ANSWERS. Merge duplicates, keep each question specific and answerable, most important first, at most ${MAX_NEW}.`,
     schema,
