@@ -33,7 +33,9 @@ export function ContextChatPanel({ projectId }: { projectId: string }) {
   const bottom = useRef<HTMLDivElement>(null)
   const messages = history.data ?? []
 
-  useEffect(() => bottom.current?.scrollIntoView?.({ block: 'nearest' }), [messages.length, busy])
+  useEffect(() => {
+    void bottom.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [messages.length, busy])
 
   async function send() {
     const text = message.trim()

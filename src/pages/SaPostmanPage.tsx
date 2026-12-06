@@ -287,7 +287,9 @@ function Workspace({
     [manageCollections, setManageCollections] = useState(false)
   const [previewSignature, setPreviewSignature] = useState('')
   const [collectionDraft, setCollectionDraft] = useState<NonNullable<SaEndpoint['variables']> | null>(null)
-  useEffect(() => onMeta(id, { name: e.name, dirty, busy, requestId: selection?.id, chatSize }), [id, e.name, dirty, busy, selection?.id, chatSize, onMeta])
+  useEffect(() => {
+    onMeta(id, { name: e.name, dirty, busy, requestId: selection?.id, chatSize })
+  }, [id, e.name, dirty, busy, selection?.id, chatSize, onMeta])
   useEffect(() => {
     if (!selection || !e.collectionId || !collections.data || collections.data.some((c) => c.id === e.collectionId)) return
     const moved = saved.data?.find((row) => row.id === selection.id)
