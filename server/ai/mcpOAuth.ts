@@ -152,26 +152,47 @@ export class LoginCallbackError extends Error {}
 export async function finishLogin(state: string | undefined, code: string | undefined): Promise<string> {
   const login = state ? pending.get(state) : undefined
   if (state) pending.delete(state)
-  if (!login || login.expires < Date.now()) throw new LoginCallbackError('This login link has expired or was already used. Start the login again from Settings.')
+  if (!login || login.expires < Date.now())
+    throw new LoginCallbackError('This login link has expired or was already used. Start the login again from Settings.')
   if (!code) throw new LoginCallbackError('The server did not return an authorization code.')
   await auth(new StoredOAuthProvider(login.serverId, login.serverUrl), { serverUrl: login.serverUrl, authorizationCode: code })
   return login.serverId
 }
 
 /** Read-only verbs and the few harmless session tools a logged-in account server may expose to the AI. */
-const READ_NAME = /(^|_)(list|get|count|check|find|search|read|discover|ping|healthz|research|resolve|validate|structure|metric|metrics|detail|trend|status)(_|$)/
-const WRITE_NAME = /(^|_)(create|update|delete|save|apply|connect|disconnect|install|propose|undo|claim|move|import|duplicate|publish|retry|test|change|add|rename|build|configure|setup_conversions|manage|lock|send|remove|set|post|upload)(_|$)/
+const READ_NAME =
+  /(^|_)(list|get|count|check|find|search|read|discover|ping|healthz|research|resolve|validate|structure|metric|metrics|detail|trend|status)(_|$)/
+const WRITE_NAME =
+  /(^|_)(create|update|delete|save|apply|connect|disconnect|install|propose|undo|claim|move|import|duplicate|publish|retry|test|change|add|rename|build|configure|setup_conversions|manage|lock|send|remove|set|post|upload|insert|write|edit|patch|put|cancel|approve|assign|archive|trash|merge|reset|revoke|invite|submit|trigger|execute|push|sync|mark|enable|disable|pin|unpin|reply|share)(_|$)/
 const SESSION_TOOLS = /(^|_)(select_business|start_here|setup_guide)$/
 
+type ToolInfo = { name: string; annotations?: { readOnlyHint?: boolean } }
+
+/** The tool name in snake_case: camelCase split (sendFeedback → send_feedback), dots and dashes as underscores. */
+export const toolWords = (name: string) =>
+  name
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '_')
+
+/** A name that says it changes something. Such a tool is never given to the AI, whatever its annotations say. */
+export const writesByName = (tool: ToolInfo) => WRITE_NAME.test(toolWords(tool.name))
+
 /**
- * For servers acting on a logged-in account: tools that declare themselves read-only, or — when a server does
- * not annotate its tools — tools whose name only reads. Anything that could change the account is left out.
+ * For servers acting on a logged-in account: a tool is allowed only when its name does not say it writes, and
+ * it either declares itself read-only or (unannotated) its name only reads. A server's own readOnlyHint is not
+ * trusted on its own: crm_delete_items stays out even if it claims to be read-only.
  */
-export function isReadOnlyAccountTool(tool: { name: string; annotations?: { readOnlyHint?: boolean } }): boolean {
+export function isReadOnlyAccountTool(tool: ToolInfo): boolean {
+  if (writesByName(tool)) return false
   const hint = tool.annotations?.readOnlyHint
   if (hint !== undefined) return hint
-  // Servers may use dots or dashes (crm.list_boards); compare in the underscore form.
-  const name = tool.name.toLowerCase().replace(/[^a-z0-9_]/g, '_')
-  if (SESSION_TOOLS.test(name)) return true
-  return READ_NAME.test(name) && !WRITE_NAME.test(name)
+  const name = toolWords(tool.name)
+  return SESSION_TOOLS.test(name) || READ_NAME.test(name)
 }
+
+/**
+ * For servers without a login (public docs and the like): left out when the tool declares side effects or its
+ * name says it writes (e.g. Cekat docs' sendFeedback, which posts to GitBook).
+ */
+export const isSafePublicTool = (tool: ToolInfo): boolean => tool.annotations?.readOnlyHint !== false && !writesByName(tool)

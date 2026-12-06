@@ -3,7 +3,7 @@ import { contextEvidence } from '../evidence.ts'
 // Responses stream NDJSON lines: {type:"delta"|"progress"|"tool"|"done"|"error", ...}.
 
 import { Hono, type Context } from 'hono'
-import { DOC_LABELS, DOC_SCHEMAS, isDocType, validateContent, type DocType } from '../../shared/schemas.ts'
+import { DOC_LABELS, DOC_SCHEMAS, coerceDocument, describeKeys, isDocType, validateContent, type DocType } from '../../shared/schemas.ts'
 import { attachmentIds, ownerFiles, requestFiles, type LoadedFiles } from '../attachments.ts'
 import { config } from '../config.ts'
 import { query, queryOne } from '../db.ts'
@@ -14,6 +14,7 @@ import { splitDiagram } from './split.ts'
 import { summarizeAudit } from './auditSummary.ts'
 import { checkConsistency } from './consistency.ts'
 import { processMeetingNotes } from './meeting.ts'
+import { runContextChat } from './contextChat.ts'
 import { findQuestions } from './questions.ts'
 import { summarizeVersionDiff } from './versionDiff.ts'
 import { generateDemoScenarios } from './demoScenarios.ts'
@@ -24,7 +25,7 @@ import { prepareQa } from './pocQaPrepare.ts'
 import { runQa, stopQa } from './pocQaRun.ts'
 import { generateSuiteCases, prepareSuiteQa, runSuiteQa } from './qaSuite.ts'
 import { reviewPocN8nWorkflow } from './pocN8nReview.ts'
-import { loadAttachments, loadProjectContext, renderContextText } from './context.ts'
+import { FEATURE_NEEDS, loadAttachments, loadProjectContext, needsForDocument, renderContextText } from './context.ts'
 import { SUBMIT_TOOL, parseJsonObject } from './extract.ts'
 import { resolveEffort, systemPrompt, toolEvents, toolsFor } from './common.ts'
 import { cutOffMessage, runModel, withOutputLimit, type ToolDef } from './llm/index.ts'
@@ -45,8 +46,24 @@ ai.post('/', async (c) => {
   const body = await c.req.json().catch(() => null)
   if (!body || typeof body !== 'object') throw new HttpError(400, 'Invalid JSON body')
   if (typeof body.projectId !== 'string' || !UUID_RE.test(body.projectId)) throw new HttpError(400, 'Invalid projectId')
-  if (body.action === 'chat') return streamResponse((s) => trackActivity('chat', body, s, (out) => withOutputLimit(body, () => { requireApiKey(); return handleChat(body, out) })))
-  if (body.action === 'generate') return streamResponse((s) => trackActivity(`generate ${body.docType ?? 'document'}`, body, s, (out) => withOutputLimit(body, () => { requireApiKey(); return handleGenerate(body, out) })))
+  if (body.action === 'chat')
+    return streamResponse((s) =>
+      trackActivity('chat', body, s, (out) =>
+        withOutputLimit(body, () => {
+          requireApiKey()
+          return handleChat(body, out)
+        }),
+      ),
+    )
+  if (body.action === 'generate')
+    return streamResponse((s) =>
+      trackActivity(`generate ${body.docType ?? 'document'}`, body, s, (out) =>
+        withOutputLimit(body, () => {
+          requireApiKey()
+          return handleGenerate(body, out)
+        }),
+      ),
+    )
   throw new HttpError(400, 'Unknown action')
 })
 
@@ -55,7 +72,14 @@ const streamed = (run: (body: unknown, out: Stream) => Promise<void>) => async (
   const body = await c.req.json().catch(() => {
     throw new HttpError(400, 'Invalid JSON body')
   })
-  return streamResponse((s) => trackActivity(c.req.path.split('/').pop() ?? 'AI task', body, s, (out) => withOutputLimit(body, () => { requireApiKey(); return run(body, out) })))
+  return streamResponse((s) =>
+    trackActivity(c.req.path.split('/').pop() ?? 'AI task', body, s, (out) =>
+      withOutputLimit(body, () => {
+        requireApiKey()
+        return run(body, out)
+      }),
+    ),
+  )
 }
 
 ai.post('/assist', streamed(assist))
@@ -63,6 +87,7 @@ ai.post('/split-diagram', streamed(splitDiagram))
 ai.post('/audit-summary', streamed(summarizeAudit))
 ai.post('/consistency', streamed(checkConsistency))
 ai.post('/meeting-notes', streamed(processMeetingNotes))
+ai.post('/context-chat', streamed(runContextChat))
 ai.post('/find-questions', streamed(findQuestions))
 ai.post('/version-diff', streamed(summarizeVersionDiff))
 ai.post('/demo-scenarios', streamed(generateDemoScenarios))
@@ -132,7 +157,7 @@ async function handleChat(body: Body, out: Stream) {
     model,
     system: systemPrompt(
       [withFiles(skill?.instructions, skillFiles), focusNote(body.focus)].filter(Boolean).join('\n\n') || undefined,
-      renderContextText(ctx),
+      renderContextText(ctx, FEATURE_NEEDS.chat),
     ),
     turns,
     attachments: [...(await loadAttachments(ctx, model)), ...skillFiles.images, ...files.images],
@@ -186,14 +211,13 @@ async function handleGenerate(body: Body, out: Stream) {
       ? undefined
       : ctx.docs.find((d) => d.type === docType)
   const template = docType === 'custom' ? await loadTemplate(body.templateId, existing?.id) : null
-  const [skillFiles, templateFiles] = await Promise.all([
-    ownerFiles('skill', skill?.id, model.vision),
-    ownerFiles('template', template?.id, model.vision),
-  ])
+  const [skillFiles, templateFiles] = await Promise.all([ownerFiles('skill', skill?.id, model.vision), ownerFiles('template', template?.id, model.vision)])
 
   const evidenceRefs = await contextEvidence(ctx)
   const schema = DOC_SCHEMAS[docType]
-  const task = buildTask(docType, instruction, existing, diagramKind, template) + '\nFor material claims, numeric estimates and assumptions, cite the supporting context inline using [source:UUID] or [document:UUID:vNUMBER]. Use only identifiers provided in context. Label unsupported statements as assumptions or needing confirmation. Do not invent citations. Put citations in narrative text or notes allowed by the schema; never insert them into Mermaid/code, endpoints, identifiers, numeric fields or machine-readable values.'
+  const task =
+    buildTask(docType, instruction, existing, diagramKind, template) +
+    '\nFor material claims, numeric estimates and assumptions, cite the supporting context inline using [source:UUID] or [document:UUID:vNUMBER]. Use only identifiers provided in context. Label unsupported statements as assumptions or needing confirmation. Do not invent citations. Put citations in narrative text or notes allowed by the schema; never insert them into Mermaid/code, endpoints, identifiers, numeric fields or machine-readable values.'
   const structured = !config.anthropic.proxied // native structured outputs only on the Claude API itself
   const stopTool: ToolDef = {
     name: SUBMIT_TOOL,
@@ -203,9 +227,10 @@ async function handleGenerate(body: Body, out: Stream) {
 
   const result = await runModel({
     model,
+    // Only the documents this deliverable is drafted from, plus its current version and same-type references.
     system: systemPrompt(
       withFiles(withFiles(joinInstructions(skill?.instructions, template), skillFiles), templateFiles),
-      renderContextText(ctx),
+      renderContextText(ctx, needsForDocument(docType, existing?.id)),
     ),
     turns: [
       {
@@ -223,12 +248,18 @@ async function handleGenerate(body: Body, out: Stream) {
     onToolUse: toolEvents(out),
   })
   if (result.stopReason === 'refusal') throw new HttpError(422, 'The model declined this request.')
-  if (result.stopReason === 'max_tokens') throw new HttpError(502, cutOffMessage(`The ${template?.name ?? DOC_LABELS[docType]} document`, 64000, model.maxOutput, 'or a narrower instruction'))
+  if (result.stopReason === 'max_tokens')
+    throw new HttpError(502, cutOffMessage(`The ${template?.name ?? DOC_LABELS[docType]} document`, 64000, model.maxOutput, 'or a narrower instruction'))
 
-  let content = result.stopInput ?? parseJsonObject(result.text)
-  if (!content) throw new HttpError(502, 'Model did not return the document as JSON — try again or pick another model.')
+  const raw = result.stopInput ?? parseJsonObject(result.text)
+  if (!raw) throw new HttpError(502, 'Model did not return the document as JSON — try again or pick another model.')
+  // Models behind a proxy sometimes wrap the document or send arrays as JSON text; repair that before checking.
+  let content = coerceDocument(docType, raw) as Record<string, unknown>
   const invalid = validateContent(docType, content)
-  if (invalid) throw new HttpError(502, `Model output failed validation: ${invalid}`)
+  if (invalid) {
+    console.error(`Model output failed validation for ${docType}: ${invalid}; returned keys: ${describeKeys(raw)}`)
+    throw new HttpError(502, `Model output failed validation: ${invalid} (the model returned: ${describeKeys(raw)}). Try again, or pick another model.`)
+  }
 
   // The start date is owned by the user; never let a regeneration wipe it.
   if (docType === 'timeline' && !content.start_date && existing) {
@@ -274,10 +305,14 @@ function buildTask(
   }
   if (docType === 'user_journey') lines.push(USER_JOURNEY_TASK.replace('<today dd/mm/yyyy>', new Date().toLocaleDateString('en-GB')))
   if (docType === 'sow_cekat' || docType === 'sow_cif') {
-    lines.push('Durations and milestones MUST come from the Timeline document in the context (its SLA/Days are the mandays set by the SA). If no timeline exists, write "TBD — timeline belum dibuat".')
+    lines.push(
+      'Durations and milestones MUST come from the Timeline document in the context (its SLA/Days are the mandays set by the SA). If no timeline exists, write "TBD — timeline belum dibuat".',
+    )
   }
   if (docType === 'sow_cekat') {
-    lines.push('The customer chooses the service package. Omit Package metadata and the entire Paket Layanan Cekat section (including TOC entries and placeholders). Do not define or infer package tiers, quotas, pricing or entitlements from project defaults or the Enterprise template. Preserve confirmed technical scope. Support terms must follow confirmed customer agreements/PKS, without assuming a package-based SLA. Renumber remaining sections sequentially.')
+    lines.push(
+      'The customer chooses the service package. Omit Package metadata and the entire Paket Layanan Cekat section (including TOC entries and placeholders). Do not define or infer package tiers, quotas, pricing or entitlements from project defaults or the Enterprise template. Preserve confirmed technical scope. Support terms must follow confirmed customer agreements/PKS, without assuming a package-based SLA. Renumber remaining sections sequentially.',
+    )
   }
   lines.push(instruction ? `Instruction from the SA: ${instruction}` : 'No extra instruction — follow the skill guidance.')
   return lines.join('\n')
@@ -293,7 +328,9 @@ const USER_JOURNEY_TASK = [
 
 /** Which part of the project the SA is looking at (the project page tab), so answers stay on topic. */
 function focusNote(focus: unknown): string {
-  return typeof focus === 'string' && focus.trim() ? `# CURRENT FOCUS\nThe SA is on the "${focus.trim().slice(0, 60)}" tab of the project — prioritise that area.` : ''
+  return typeof focus === 'string' && focus.trim()
+    ? `# CURRENT FOCUS\nThe SA is on the "${focus.trim().slice(0, 60)}" tab of the project — prioritise that area.`
+    : ''
 }
 
 /** Appends attached files' text below a prompt part (instructions or a user turn). */
@@ -331,11 +368,12 @@ async function loadTemplate(templateId: unknown, documentId: string | undefined)
 }
 
 async function createDocument(projectId: string, type: DocType, content: Record<string, unknown>, template: Template | null) {
-  const title =
-    template?.name ?? (type === 'diagram' && typeof content.title === 'string' && content.title ? content.title : DOC_LABELS[type])
-  const row = await queryOne<{ id: string }>(
-    'insert into documents (project_id, type, title, template_id) values ($1, $2, $3, $4) returning id',
-    [projectId, type, title, template?.id ?? null],
-  )
+  const title = template?.name ?? (type === 'diagram' && typeof content.title === 'string' && content.title ? content.title : DOC_LABELS[type])
+  const row = await queryOne<{ id: string }>('insert into documents (project_id, type, title, template_id) values ($1, $2, $3, $4) returning id', [
+    projectId,
+    type,
+    title,
+    template?.id ?? null,
+  ])
   return row!.id
 }

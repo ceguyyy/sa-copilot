@@ -8,7 +8,7 @@ import { outlineStdio } from './outlineCommand.ts'
 import { query, queryOne } from '../db.ts'
 import type { ToolDef } from './llm/types.ts'
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js'
-import { StoredOAuthProvider, hasLogin, isReadOnlyAccountTool } from './mcpOAuth.ts'
+import { StoredOAuthProvider, hasLogin, isReadOnlyAccountTool, isSafePublicTool } from './mcpOAuth.ts'
 
 export interface McpServer {
   id: string
@@ -54,7 +54,12 @@ export function resetMcpServer(serverId: string): void {
 
 /** Tool names must match ^[a-zA-Z0-9_-]{1,64}$ for both wire formats; prefix with the server so names never collide. */
 export function toolName(serverName: string, remote: string): string {
-  const slug = serverName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 20) || 'mcp'
+  const slug =
+    serverName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .slice(0, 20) || 'mcp'
   return `${slug}__${remote.replace(/[^A-Za-z0-9_-]/g, '_')}`.slice(0, 64)
 }
 
@@ -116,12 +121,12 @@ function connect(server: ServerEntry): Promise<Client> {
 async function loadServerTools(server: ServerEntry): Promise<McpTool[]> {
   const client = await connect(server)
   const { tools } = await client.listTools()
-  // The AI acts on its own, so it only gets tools that don't declare side effects
-  // (e.g. Cekat docs' `sendFeedback` posts to GitBook and is left out), or the allowlist when a server has one.
-  // A logged-in server acts on a real account, so only tools that clearly just read are given to the AI.
+  // The AI acts on its own, so it only gets read-only tools, or the allowlist when a server has one. A tool whose
+  // name says it writes (delete, create, send…) is always left out, whatever the server's annotations claim.
+  // A logged-in server acts on a real account, so there an unannotated tool must also have a name that reads.
   const account = !server.stdio && (await hasLogin(server.id))
   const allowed = (t: { name: string; annotations?: { readOnlyHint?: boolean } }) =>
-    server.allowTools ? server.allowTools.has(t.name) : account ? isReadOnlyAccountTool(t) : t.annotations?.readOnlyHint !== false
+    server.allowTools ? server.allowTools.has(t.name) : account ? isReadOnlyAccountTool(t) : isSafePublicTool(t)
   return tools.filter(allowed).map((t) => ({
     name: toolName(server.name, t.name),
     description: `[${server.name}] ${t.description ?? t.name}`.slice(0, 1000),
@@ -195,9 +200,7 @@ export async function callMcpTool(name: string, input: unknown): Promise<string>
     const client = await connect(server)
     const result = await client.callTool({ name: tool.remoteName, arguments: (input ?? {}) as Record<string, unknown> })
     const content = Array.isArray(result.content) ? result.content : []
-    const text = content
-      .map((c: { type: string; text?: string }) => (c.type === 'text' ? c.text : `[${c.type} content omitted]`))
-      .join('\n')
+    const text = content.map((c: { type: string; text?: string }) => (c.type === 'text' ? c.text : `[${c.type} content omitted]`)).join('\n')
     const body = text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}\n…(truncated)` : text
     return result.isError ? `Tool error: ${body}` : body || '(empty result)'
   } catch (e) {
@@ -223,7 +226,10 @@ export async function probeMcpServer(url: unknown): Promise<string> {
     const { tools } = await client.listTools()
     if (!tools.length) return 'Connected, but the server exposes no tools.'
     return `Connected. ${tools.length} tools:\n${tools
-      .map((t) => `- ${t.name}${t.annotations?.readOnlyHint === false ? ' (has side effects — the app will NOT use it)' : ''}: ${(t.description ?? '').slice(0, 160)}`)
+      .map(
+        (t) =>
+          `- ${t.name}${t.annotations?.readOnlyHint === false ? ' (has side effects — the app will NOT use it)' : ''}: ${(t.description ?? '').slice(0, 160)}`,
+      )
       .join('\n')}`
   } catch (e) {
     return `Could not connect: ${e instanceof Error ? e.message : String(e)}`

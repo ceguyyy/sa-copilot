@@ -4,7 +4,7 @@ import { queryOne, withTransaction } from '../db.ts'
 import { HttpError, UUID_RE } from '../http.ts'
 import { pocConfig } from '../validation.ts'
 import { BASE_SYSTEM, toolEvents } from './common.ts'
-import { loadProjectContext, renderContextText } from './context.ts'
+import { FEATURE_NEEDS, loadProjectContext, renderContextText } from './context.ts'
 import type { Stream } from './stream.ts'
 import { arr, obj, runStructured, str } from './structured.ts'
 import { crmFromAi, toPocConfig } from './pocMapping.ts'
@@ -49,12 +49,18 @@ export const crmSchema = obj({
         obj({
           name: str('Column header, e.g. "Lead", "Status", "Nomor Telepon"'),
           type: oneOf([...CRM_COLUMN_TYPES]),
-          options: arr(obj({ label: str('Option, e.g. "New Lead"'), condition: str('When an item moves into this option; empty for the first option') }), 'Only for select/dropdown columns, in pipeline order; empty otherwise'),
+          options: arr(
+            obj({ label: str('Option, e.g. "New Lead"'), condition: str('When an item moves into this option; empty for the first option') }),
+            'Only for select/dropdown columns, in pipeline order; empty otherwise',
+          ),
         }),
         'Columns in display order. Column 1 is the board key (the item title, type text, e.g. "Phone_number" or "Lead"); column 2 duplicates it with the same name plus "(2)" (e.g. "Phone_number(2)", type phone for a phone number) and holds the same value in every row',
       ),
       kanbanColumn: str('Name of the select column the kanban view is grouped by (usually "Status")'),
-      rows: arr(obj({ values: arr(str(), 'One value per column, in column order; select values must be one of its options; checkbox "true"/"false"') }), '3–5 realistic sample items with fake data'),
+      rows: arr(
+        obj({ values: arr(str(), 'One value per column, in column order; select values must be one of its options; checkbox "true"/"false"') }),
+        '3–5 realistic sample items with fake data',
+      ),
     }),
     'CRM boards the client needs in the Cekat CRM',
   ),
@@ -90,9 +96,15 @@ export const FLOW_TASK = [
 ].join('\n')
 
 export const schema = obj({
-  communicationStyle: str(`AI Agent Behavior — Communication Style (markdown): identity, persona, tone, language and reply format. Max ${BEHAVIOR_LIMITS.communicationStyle} characters`),
-  conversationFlow: str(`AI Agent Behavior — Conversation Flow (markdown): greeting, intent detection, each main flow step by step and when to call which API tool, label or handoff. Max ${BEHAVIOR_LIMITS.conversationFlow} characters`),
-  rulesRestrictions: str(`AI Agent Behavior — Rules & Restrictions (markdown): what the AI must always or never do, limits, topics it must not answer. Max ${BEHAVIOR_LIMITS.rulesRestrictions} characters`),
+  communicationStyle: str(
+    `AI Agent Behavior — Communication Style (markdown): identity, persona, tone, language and reply format. Max ${BEHAVIOR_LIMITS.communicationStyle} characters`,
+  ),
+  conversationFlow: str(
+    `AI Agent Behavior — Conversation Flow (markdown): greeting, intent detection, each main flow step by step and when to call which API tool, label or handoff. Max ${BEHAVIOR_LIMITS.conversationFlow} characters`,
+  ),
+  rulesRestrictions: str(
+    `AI Agent Behavior — Rules & Restrictions (markdown): what the AI must always or never do, limits, topics it must not answer. Max ${BEHAVIOR_LIMITS.rulesRestrictions} characters`,
+  ),
   customInstructions: arr(
     obj({ title: str('Short name of the extra instruction'), content: str(`The instruction (markdown). Max ${BEHAVIOR_LIMITS.customInstruction} characters`) }),
     'Extra instructions that fit none of the three segments (e.g. promo rules, a special case); usually empty or a few',
@@ -112,7 +124,10 @@ export const schema = obj({
     }),
     'Custom events the client system sends to Cekat with the SDK (e.g. order paid in their backend); empty when the client has no such system events',
   ),
-  pipeline: arr(obj({ status: str('Pipeline status name'), condition: str('Condition to move from the previous status into this one; empty for the first status') }), 'Ordered pipeline statuses'),
+  pipeline: arr(
+    obj({ status: str('Pipeline status name'), condition: str('Condition to move from the previous status into this one; empty for the first status') }),
+    'Ordered pipeline statuses',
+  ),
   knowledgeBase: obj({
     textSections: arr(obj({ title: str(), content: str('Static facts in markdown, only from the provided sources') })),
     websites: arr(obj({ url: str('https:// URL mentioned in the sources'), note: str() })),
@@ -178,7 +193,11 @@ function scopePlan(scope: Exclude<PocDraftScope, 'n8n'>, pocName: string, curren
   }
   if (scope === 'chatFlow') {
     return {
-      task: [`Design the Cekat Flow builder flows (POC Flow) for the POC "${pocName}" of this project, consistent with its current configuration.`, currentPocSummary(current), CHAT_FLOW_TASK],
+      task: [
+        `Design the Cekat Flow builder flows (POC Flow) for the POC "${pocName}" of this project, consistent with its current configuration.`,
+        currentPocSummary(current),
+        CHAT_FLOW_TASK,
+      ],
       schema: chatFlowSchema,
       resultName: 'POC Flow',
       note: 'AI-generated POC Flow',
@@ -192,7 +211,11 @@ function scopePlan(scope: Exclude<PocDraftScope, 'n8n'>, pocName: string, curren
   }
   if (scope === 'flow') {
     return {
-      task: [`Draw the conversation flowchart and write the happy cases for the POC "${pocName}" of this project, consistent with its current configuration.`, currentPocSummary(current), FLOW_TASK],
+      task: [
+        `Draw the conversation flowchart and write the happy cases for the POC "${pocName}" of this project, consistent with its current configuration.`,
+        currentPocSummary(current),
+        FLOW_TASK,
+      ],
       schema: obj(flowFields),
       resultName: 'flowchart and happy cases',
       note: 'AI-generated flowchart & happy cases',
@@ -219,7 +242,13 @@ function scopePlan(scope: Exclude<PocDraftScope, 'n8n'>, pocName: string, curren
 type Drafted = { next: PocConfig; note: string }
 type ToolUse = (name: string, input: unknown) => void
 
-async function draftWithPlan(plan: ScopePlan, system: string[], instruction: string, onProgress: (chars: number) => void, onToolUse: ToolUse): Promise<Drafted> {
+async function draftWithPlan(
+  plan: ScopePlan,
+  system: string[],
+  instruction: string,
+  onProgress: (chars: number) => void,
+  onToolUse: ToolUse,
+): Promise<Drafted> {
   const { data } = await runStructured({
     system,
     task: [...plan.task, GROUNDING, 'Write in the project language.', instruction && `Instruction from the SA: ${instruction}`].filter(Boolean).join('\n'),
@@ -233,7 +262,14 @@ async function draftWithPlan(plan: ScopePlan, system: string[], instruction: str
   return { next: plan.apply(data), note: plan.note }
 }
 
-async function draftN8nScope(system: string[], pocName: string, current: PocConfig, instruction: string, onProgress: (chars: number, info: N8nProgress) => void, onToolUse: ToolUse): Promise<Drafted> {
+async function draftN8nScope(
+  system: string[],
+  pocName: string,
+  current: PocConfig,
+  instruction: string,
+  onProgress: (chars: number, info: N8nProgress) => void,
+  onToolUse: ToolUse,
+): Promise<Drafted> {
   const workflow = await draftN8nWorkflow({ system, pocName, current, instruction, onProgress, onToolUse })
   const n8n = n8nFromAi({ workflows: [workflow] })
   // Never replace the saved workflows with nothing.
@@ -251,7 +287,7 @@ export async function generatePocDraft(body: unknown, out: Stream): Promise<void
   const current = pocConfig.parse(poc.config ?? {})
   const ctx = await loadProjectContext(poc.project_id)
 
-  const system = [BASE_SYSTEM, renderContextText(ctx)]
+  const system = [BASE_SYSTEM, renderContextText(ctx, FEATURE_NEEDS.poc)]
   const onProgress = (chars: number, info?: N8nProgress) => out.send({ type: 'progress', chars, ...info })
   const { next, note } =
     req.scope === 'n8n'

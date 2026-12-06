@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { query, queryOne } from '../db.ts'
 import { HttpError, UUID_RE } from '../http.ts'
 import { BASE_SYSTEM, toolEvents } from './common.ts'
-import { loadProjectContext, renderContextText } from './context.ts'
+import { FEATURE_NEEDS, loadProjectContext, renderContextText } from './context.ts'
 import type { Stream } from './stream.ts'
 import { arr, obj, runStructured, str } from './structured.ts'
 
@@ -38,7 +38,7 @@ export async function checkConsistency(body: unknown, out: Stream): Promise<void
   if (ctx.docs.length === 0) throw new HttpError(400, 'Draft at least one deliverable first')
 
   const { data, model } = await runStructured({
-    system: [BASE_SYSTEM, renderContextText(ctx)],
+    system: [BASE_SYSTEM, renderContextText(ctx, FEATURE_NEEDS.consistency)],
     task: TASK,
     schema,
     resultName: 'consistency report',

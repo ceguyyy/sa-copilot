@@ -58,13 +58,18 @@ export const MAX_TOOL_ROUNDS = 8
 export function resolveToolName<T extends { name: string }>(returned: string, defs: T[]): T | undefined {
   const exact = defs.find((d) => d.name === returned)
   if (exact) return exact
-  return defs
-    .filter((d) => returned.startsWith(d.name))
-    .sort((a, b) => b.name.length - a.name.length)[0]
+  return defs.filter((d) => returned.startsWith(d.name)).sort((a, b) => b.name.length - a.name.length)[0]
 }
 
 export class TooManyToolRounds extends Error {
   constructor() {
     super(`The model kept calling tools for ${MAX_TOOL_ROUNDS} rounds without answering — try a more specific request.`)
   }
+}
+
+/** One log line per model call, so prompt-cache hits are visible in the server log. */
+export function logUsage(model: string, usage: { input: number; cached: number; output: number } | null): void {
+  if (!usage) return
+  const pct = usage.input ? Math.round((usage.cached / usage.input) * 100) : 0
+  console.log(`[ai] ${model} input=${usage.input} cached=${usage.cached} (${pct}%) output=${usage.output}`)
 }

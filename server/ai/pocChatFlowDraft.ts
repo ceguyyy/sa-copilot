@@ -18,7 +18,10 @@ const flowNode = obj({
   value: str('action: the label name, collaborator (agent or team), message text, or webhook https URL; "" for jump'),
   jumpTo: str('jump action: ref of the node to continue at; "" otherwise'),
   message: str(`buttons: message text (max ${CHAT_FLOW_LIMITS.message} chars); "" otherwise`),
-  buttons: arr(obj({ label: str(`Button text, max ${CHAT_FLOW_LIMITS.buttonChars} characters`), nextRef: str('ref of the node after this button') }), `buttons: 1-${CHAT_FLOW_LIMITS.buttons} buttons; empty otherwise`),
+  buttons: arr(
+    obj({ label: str(`Button text, max ${CHAT_FLOW_LIMITS.buttonChars} characters`), nextRef: str('ref of the node after this button') }),
+    `buttons: 1-${CHAT_FLOW_LIMITS.buttons} buttons; empty otherwise`,
+  ),
   elseRef: str('buttons: ref of the node when the customer types anything else; "" otherwise'),
   endType: oneOf(['human', 'ai', ''], 'end only; "" otherwise'),
   agents: arr(str(), 'end human: human agent or team names; empty otherwise'),

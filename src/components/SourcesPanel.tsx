@@ -32,7 +32,7 @@ export function SourcesPanel({ projectId, kinds, title, hideTitle = false, initi
   const [progress, setProgress] = useState('')
   const sources = useQuery({ queryKey: key, queryFn: () => sourcesApi.list(projectId) })
   const hashId = location.hash.startsWith('#source-') ? location.hash.slice(8) : null
-  const focusedId = hashId && sources.data?.some(source => source.id === hashId) ? hashId : null
+  const focusedId = hashId && sources.data?.some((source) => source.id === hashId) ? hashId : null
   const [expanded, setExpanded] = useResetState<string | null>(focusedId, () => focusedId, null)
 
   useEffect(() => {
@@ -85,7 +85,22 @@ export function SourcesPanel({ projectId, kinds, title, hideTitle = false, initi
 
   return (
     <section className="space-y-3">
-      {uploadPrompt && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-forest/30 bg-forest-soft p-4"><div><p className="text-sm font-semibold">Upload project requirements</p><p className="mt-1 text-xs text-muted">Choose source files to add as requirements for this project.</p></div><div className="flex gap-2"><Button loading={upload.isPending} onClick={() => fileInput.current?.click()}>Choose files</Button><Button variant="ghost" onClick={() => setUploadPrompt(false)}>Dismiss</Button></div></div>}
+      {uploadPrompt && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-forest/30 bg-forest-soft p-4">
+          <div>
+            <p className="text-sm font-semibold">Upload project requirements</p>
+            <p className="mt-1 text-xs text-muted">Choose source files to add as requirements for this project.</p>
+          </div>
+          <div className="flex gap-2">
+            <Button loading={upload.isPending} onClick={() => fileInput.current?.click()}>
+              Choose files
+            </Button>
+            <Button variant="ghost" onClick={() => setUploadPrompt(false)}>
+              Dismiss
+            </Button>
+          </div>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {!hideTitle && <h2 className="font-display text-xl font-semibold">{title}</h2>}
         <div className="flex flex-wrap items-center gap-2">

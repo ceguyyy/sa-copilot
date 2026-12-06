@@ -80,7 +80,9 @@ export async function loadProjectContext(projectId: string): Promise<ProjectCont
 export async function loadGlobalKnowledgeText(): Promise<string> {
   const [sources, docs] = await Promise.all([
     query<SourceRow>(`select * from sources where project_id is null and enabled and deleted_at is null order by created_at`),
-    query<ProjectContext['knowledgeDocs'][number]>(`${LATEST_DOCS} where p.deleted_at is null and p.archived_at is null and d.is_knowledge order by d.updated_at desc`),
+    query<ProjectContext['knowledgeDocs'][number]>(
+      `${LATEST_DOCS} where p.deleted_at is null and p.archived_at is null and d.is_knowledge order by d.updated_at desc`,
+    ),
   ])
   const parts = ['# GLOBAL KNOWLEDGE (Cekat products, pricing, standard practice)']
   for (const s of sources) if (s.extracted_text?.trim()) parts.push(sourceBlock(s))
@@ -88,12 +90,90 @@ export async function loadGlobalKnowledgeText(): Promise<string> {
   return parts.join('\n\n')
 }
 
-const sourceBlock = (s: SourceRow) => `<source id="${s.id}" name="${s.name}">\n${s.extracted_text}\n</source>`
+const sourceBlock = (s: SourceRow) => `<source id="${s.id}" name="${s.name}">\n${compactText(s.extracted_text ?? '')}\n</source>`
 
 const knowledgeDocBlock = (d: ProjectContext['knowledgeDocs'][number]) =>
   `<reference_document id="${d.id}" version="${d.version}" from_project="${d.project_name}" type="${d.type}" title="${d.title}">\n${JSON.stringify(d.content)}\n</reference_document>`
 
-/** Stable, cacheable text block describing the project, its sources and current documents. */
+/**
+ * What a feature needs from the project context. Sending everything to every call cost ~150k tokens on a large
+ * project; each feature now gets the parts it uses. Documents left out are still listed by title and version, so
+ * the model knows they exist.
+ */
+export interface ContextNeeds {
+  /** Project documents sent in full: every one, or these types plus these ids. */
+  docs: 'all' | { types: readonly DocType[]; ids?: readonly string[] }
+  /** Documents from other projects flagged "use as knowledge": all, only one type (style references), a title list, or none. */
+  knowledgeDocs: 'all' | 'index' | 'none' | { type: DocType }
+  /** The Cekat n8n node catalog and the CRM / n8n workflow rules (POC and workflow features). */
+  n8n: boolean
+}
+
+export const FULL_CONTEXT: ContextNeeds = { docs: 'all', knowledgeDocs: 'all', n8n: true }
+
+/** Same-type reference documents from other projects sent with a draft: the most recent few are enough for style. */
+const MAX_STYLE_REFERENCES = 3
+
+const ALL_DOCS: readonly DocType[] = ['assessment', 'tor', 'timeline', 'sow_cekat', 'sow_cif', 'onboarding', 'user_journey', 'deck', 'custom']
+
+/** The documents each deliverable is drafted from (its own current version is added when revising). */
+export const DOC_UPSTREAM: Record<DocType, readonly DocType[]> = {
+  assessment: [],
+  tor: ['assessment'],
+  timeline: ['assessment', 'tor'],
+  sow_cekat: ['assessment', 'tor', 'timeline', 'user_journey'],
+  sow_cif: ['assessment', 'tor', 'timeline', 'sow_cekat', 'user_journey'],
+  onboarding: ['assessment', 'tor', 'sow_cekat'],
+  user_journey: ['assessment', 'tor'],
+  deck: ['assessment', 'tor', 'timeline', 'sow_cekat', 'user_journey'],
+  diagram: ['assessment', 'tor', 'user_journey'],
+  custom: ALL_DOCS,
+}
+
+/** Drafting or revising one deliverable: its upstream documents, itself, and same-type references for style. */
+export function needsForDocument(type: DocType, existingId?: string): ContextNeeds {
+  return { docs: { types: DOC_UPSTREAM[type], ids: existingId ? [existingId] : [] }, knowledgeDocs: { type }, n8n: false }
+}
+
+/** The other features' needs. Diagrams are left out of document lists unless a feature checks them. */
+export const FEATURE_NEEDS = {
+  /** Free chat with the SA assistant: everything about this project; other projects' references by title. */
+  chat: { docs: 'all', knowledgeDocs: 'index', n8n: true },
+  /** Requirement context chat: like chat, without the n8n catalog. */
+  contextChat: { docs: 'all', knowledgeDocs: 'index', n8n: false },
+  /** Cross-checks every document against the others. */
+  consistency: { docs: 'all', knowledgeDocs: 'none', n8n: false },
+  /** Finds what still needs client confirmation in the deliverables. */
+  questions: { docs: { types: ALL_DOCS }, knowledgeDocs: 'none', n8n: false },
+  /** Meeting notes → requirements: compared with the requirement-level documents. */
+  meeting: { docs: { types: ['assessment', 'tor'] }, knowledgeDocs: 'none', n8n: false },
+  demoScenarios: { docs: { types: ['assessment', 'tor', 'user_journey'] }, knowledgeDocs: 'none', n8n: false },
+  /** POC drafting and revision: the scope documents plus the n8n catalog and CRM rules. */
+  poc: { docs: { types: ['assessment', 'tor', 'user_journey', 'deck'] }, knowledgeDocs: 'none', n8n: true },
+  pocQa: { docs: { types: ['tor', 'user_journey'] }, knowledgeDocs: 'none', n8n: false },
+} satisfies Record<string, ContextNeeds>
+
+/**
+ * Fewer tokens without losing content: JSON (API collections, exports) is minified, other text loses trailing
+ * spaces, runs of blank lines and long space runs inside lines.
+ */
+export function compactText(text: string): string {
+  const trimmed = text.trim()
+  if (/^[[{]/.test(trimmed)) {
+    try {
+      return JSON.stringify(JSON.parse(trimmed))
+    } catch {
+      // Not JSON after all: compact it as text.
+    }
+  }
+  return text
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t]+$/gm, '')
+    .replace(/(\S)[ \t]{2,}/g, '$1 ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
 /** The Timeline's computed totals, so every document quotes the same mandays. */
 function timelineTotals(content: unknown): string {
   const c = content as Partial<TimelineContent>
@@ -101,22 +181,50 @@ function timelineTotals(content: unknown): string {
   return `Timeline totals: ${s.totalMandays} total mandays (every row, parallel ones included), ${s.itDeliveryMandays} IT delivery mandays (AI Setting + Integration & APIs), duration ${s.durationDays} working days (${s.totalWeeks} weeks)${s.endDate ? `, go-live ${s.endDate}` : ''}.`
 }
 
-export function renderContextText(ctx: ProjectContext): string {
-  const p = ctx.project
-  const parts: string[] = [
-    '# PROJECT',
-    `Name: ${p.name}\nClient: ${p.client_name}\nLanguage: ${p.language ?? 'Bahasa Indonesia'} — write every document and reply in this language\nIndustry: ${p.industry ?? '-'}\nPackage: ${p.package ?? '-'}\nStatus: ${p.status}\nDescription: ${p.description ?? '-'}`,
-  ]
+/** The context chat's decision log source; rendered last because it changes after every chat turn. */
+export const DECISION_LOG_NAME = 'Decision log (requirement context chat)'
 
+/**
+ * Sections run from the most stable to the most volatile, so providers with prefix caching (Claude cache_control,
+ * DeepSeek automatic context cache) reuse the longest possible prefix: shared global knowledge first, then this
+ * project's sources and documents, then client answers and the decision log, which change most often.
+ */
+export function renderContextText(ctx: ProjectContext, needs: ContextNeeds = FULL_CONTEXT): string {
+  const p = ctx.project
+  const parts: string[] = []
   const section = (title: string, rows: SourceRow[]) => {
     const withText = rows.filter((s) => s.extracted_text?.trim())
     if (!withText.length) return
     parts.push(`# ${title}`)
     for (const s of withText) parts.push(sourceBlock(s))
   }
-  section('CLIENT REQUIREMENTS', ctx.sources.filter((s) => s.kind === 'requirement'))
-  section('PROJECT KNOWLEDGE', ctx.sources.filter((s) => s.kind === 'knowledge' && s.project_id))
-  section('GLOBAL KNOWLEDGE (Cekat products, pricing, standard practice)', ctx.sources.filter((s) => !s.project_id))
+  const isDecisionLog = (s: SourceRow) => s.project_id && s.name === DECISION_LOG_NAME
+
+  section(
+    'GLOBAL KNOWLEDGE (Cekat products, pricing, standard practice)',
+    ctx.sources.filter((s) => !s.project_id),
+  )
+  if (needs.n8n) {
+    const n8nCatalog = renderN8nCatalog(ctx.n8nNodes)
+    if (n8nCatalog) parts.push(n8nCatalog)
+    parts.push(CEKAT_CRM_SELECT_RULE, N8N_WORKFLOW_RULES)
+  }
+
+  parts.push(
+    '# PROJECT',
+    `Name: ${p.name}\nClient: ${p.client_name}\nLanguage: ${p.language ?? 'Bahasa Indonesia'} — write every document and reply in this language\nIndustry: ${p.industry ?? '-'}\nPackage: ${p.package ?? '-'}\nStatus: ${p.status}\nDescription: ${p.description ?? '-'}`,
+  )
+  section(
+    'CLIENT REQUIREMENTS',
+    ctx.sources.filter((s) => s.kind === 'requirement' && s.project_id),
+  )
+  section(
+    'PROJECT KNOWLEDGE',
+    ctx.sources.filter((s) => s.kind === 'knowledge' && s.project_id && !isDecisionLog(s)),
+  )
+
+  renderKnowledgeDocs(parts, ctx.knowledgeDocs, needs.knowledgeDocs)
+  renderProjectDocs(parts, ctx.docs, needs.docs)
 
   const answered = ctx.questions.filter((q) => q.status === 'answered')
   if (answered.length) {
@@ -128,25 +236,39 @@ export function renderContextText(ctx: ProjectContext): string {
     parts.push('# OPEN QUESTIONS (not confirmed yet — mark anything depending on them as needing confirmation)')
     parts.push(open.map((q) => `- ${q.question}`).join('\n'))
   }
+  section("SA DECISIONS (from the requirement context chat — follow these unless the client's answers say otherwise)", ctx.sources.filter(isDecisionLog))
+  return parts.join('\n\n')
+}
 
-  const n8nCatalog = renderN8nCatalog(ctx.n8nNodes)
-  if (n8nCatalog) parts.push(n8nCatalog)
-  parts.push(CEKAT_CRM_SELECT_RULE, N8N_WORKFLOW_RULES)
-
-  if (ctx.knowledgeDocs.length) {
-    parts.push('# REFERENCE DOCUMENTS FROM OTHER PROJECTS (flagged as knowledge — reuse their structure and standard wording, never their client-specific facts)')
-    for (const d of ctx.knowledgeDocs) parts.push(knowledgeDocBlock(d))
+function renderKnowledgeDocs(parts: string[], docs: ProjectContext['knowledgeDocs'], need: ContextNeeds['knowledgeDocs']) {
+  if (need === 'none' || !docs.length) return
+  if (need === 'index') {
+    parts.push('# REFERENCE DOCUMENTS FROM OTHER PROJECTS (titles only; ask the SA if one is needed)')
+    parts.push(docs.map((d) => `- ${DOC_LABELS[d.type]} "${d.title}" (${d.project_name})`).join('\n'))
+    return
   }
+  const chosen = need === 'all' ? docs : docs.filter((d) => d.type === need.type).slice(0, MAX_STYLE_REFERENCES)
+  if (!chosen.length) return
+  parts.push('# REFERENCE DOCUMENTS FROM OTHER PROJECTS (flagged as knowledge — reuse their structure and standard wording, never their client-specific facts)')
+  for (const d of chosen) parts.push(knowledgeDocBlock(d))
+}
 
-  if (ctx.docs.length) {
+function renderProjectDocs(parts: string[], docs: DocSnapshot[], need: ContextNeeds['docs']) {
+  if (!docs.length) return
+  const full = need === 'all' ? docs : docs.filter((d) => need.types.includes(d.type) || need.ids?.includes(d.id))
+  const listed = docs.filter((d) => !full.includes(d))
+  if (full.length) {
     parts.push('# CURRENT PROJECT DOCUMENTS (latest versions, JSON)')
-    for (const d of ctx.docs) {
+    for (const d of full) {
       parts.push(
         `<document id="${d.id}" type="${d.type}" label="${DOC_LABELS[d.type]}" title="${d.title}" version="${d.version}">\n${JSON.stringify(d.content)}${d.type === 'timeline' ? `\n${timelineTotals(d.content)}` : ''}\n</document>`,
       )
     }
   }
-  return parts.join('\n\n')
+  if (listed.length) {
+    parts.push('# OTHER PROJECT DOCUMENTS (exist, not included in this request)')
+    parts.push(listed.map((d) => `- ${DOC_LABELS[d.type]} "${d.title}" v${d.version}`).join('\n'))
+  }
 }
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']

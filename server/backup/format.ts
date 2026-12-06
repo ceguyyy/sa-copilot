@@ -26,6 +26,7 @@ export const BACKUP_TABLES = [
   'qa_suite_knowledge',
   'qa_suite_runs',
   'messages',
+  'context_messages',
   'attachments',
   'audit_log',
   'open_questions',

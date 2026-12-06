@@ -24,13 +24,30 @@ export function Layout() {
   const location = useLocation()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const account = useQuery({ queryKey: ['account'], queryFn: authApi.session })
-  useEffect(() => { if (account.data?.account) rememberWork(account.data.account.id, location.pathname) }, [account.data?.account, location.pathname])
+  useEffect(() => {
+    if (account.data?.account) rememberWork(account.data.account.id, location.pathname)
+  }, [account.data?.account, location.pathname])
   return (
-    <div className={clsx('min-h-screen md:grid md:transition-[grid-template-columns] md:duration-300 md:ease-in-out', sidebarCollapsed ? 'md:grid-cols-[72px_minmax(0,1fr)]' : 'md:grid-cols-[220px_minmax(0,1fr)]')}>
-      <aside className={clsx('flex flex-wrap items-center justify-between gap-4 border-b border-line bg-forest px-4 py-3 text-paper md:sticky md:top-0 md:h-screen md:flex-nowrap md:flex-col md:items-stretch md:justify-start md:border-b-0 md:py-6 md:transition-[padding] md:duration-300 md:ease-in-out', sidebarCollapsed ? 'md:px-3' : 'md:px-5')}>
+    <div
+      className={clsx(
+        'min-h-screen md:grid md:transition-[grid-template-columns] md:duration-300 md:ease-in-out',
+        sidebarCollapsed ? 'md:grid-cols-[72px_minmax(0,1fr)]' : 'md:grid-cols-[220px_minmax(0,1fr)]',
+      )}
+    >
+      <aside
+        className={clsx(
+          'flex flex-wrap items-center justify-between gap-4 border-b border-line bg-forest px-4 py-3 text-paper md:sticky md:top-0 md:h-screen md:flex-nowrap md:flex-col md:items-stretch md:justify-start md:border-b-0 md:py-6 md:transition-[padding] md:duration-300 md:ease-in-out',
+          sidebarCollapsed ? 'md:px-3' : 'md:px-5',
+        )}
+      >
         <div className={clsx('flex items-center gap-3', sidebarCollapsed && 'md:justify-center')}>
           <img src="/app-icon.png" alt="" width={40} height={40} className="size-10 shrink-0 rounded-xl object-cover ring-1 ring-paper/20" />
-          <div className={clsx('overflow-hidden transition-[max-width,opacity] duration-200 ease-in-out md:max-w-48', sidebarCollapsed && 'md:max-w-0 md:opacity-0')}>
+          <div
+            className={clsx(
+              'overflow-hidden transition-[max-width,opacity] duration-200 ease-in-out md:max-w-48',
+              sidebarCollapsed && 'md:max-w-0 md:opacity-0',
+            )}
+          >
             <p className="font-display text-xl font-semibold leading-none">SA Copilot</p>
             <p className="mt-1 hidden font-mono text-[10px] uppercase tracking-[0.25em] text-paper/60 md:block">By Christian Gunawan</p>
           </div>
@@ -52,7 +69,14 @@ export function Layout() {
               }
             >
               <Icon className="size-4" />
-              <span className={clsx('hidden overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-200 ease-in-out sm:block sm:max-w-40', sidebarCollapsed && 'md:max-w-0 md:opacity-0')}>{label}</span>
+              <span
+                className={clsx(
+                  'hidden overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-200 ease-in-out sm:block sm:max-w-40',
+                  sidebarCollapsed && 'md:max-w-0 md:opacity-0',
+                )}
+              >
+                {label}
+              </span>
             </NavLink>
           ))}
         </nav>
@@ -70,9 +94,21 @@ export function Layout() {
             )}
           >
             {sidebarCollapsed ? <PanelLeftOpen className="size-4 shrink-0" /> : <PanelLeftClose className="size-4 shrink-0" />}
-            <span className={clsx('overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-200 ease-in-out md:max-w-32', sidebarCollapsed && 'md:max-w-0 md:opacity-0')}>{sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}</span>
+            <span
+              className={clsx(
+                'overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-200 ease-in-out md:max-w-32',
+                sidebarCollapsed && 'md:max-w-0 md:opacity-0',
+              )}
+            >
+              {sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            </span>
           </button>
-          <div className={clsx('overflow-hidden transition-[max-height,opacity] duration-200 ease-in-out', sidebarCollapsed ? 'md:pointer-events-none md:max-h-0 md:opacity-0' : 'md:max-h-16 md:opacity-100')}>
+          <div
+            className={clsx(
+              'overflow-hidden transition-[max-height,opacity] duration-200 ease-in-out',
+              sidebarCollapsed ? 'md:pointer-events-none md:max-h-0 md:opacity-0' : 'md:max-h-16 md:opacity-100',
+            )}
+          >
             <CurrentModel />
           </div>
         </div>

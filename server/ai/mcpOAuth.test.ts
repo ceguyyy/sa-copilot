@@ -9,7 +9,18 @@ vi.mock('../config.ts', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'sa-mcp-oauth-'))
   return { config: { uploadDir: path.join(dir, 'uploads'), dataDir: path.join(dir, 'data'), host: '127.0.0.1', port: 3000 } }
 })
-import { LOGIN_TTL_MS, LoginCallbackError, StoredOAuthProvider, finishLogin, forgetLogin, hasLogin, isReadOnlyAccountTool, redirectUrl, startLogin } from './mcpOAuth.ts'
+import {
+  LOGIN_TTL_MS,
+  LoginCallbackError,
+  StoredOAuthProvider,
+  finishLogin,
+  forgetLogin,
+  hasLogin,
+  isReadOnlyAccountTool,
+  isSafePublicTool,
+  redirectUrl,
+  startLogin,
+} from './mcpOAuth.ts'
 import { config } from '../config.ts'
 
 const URL_ = 'https://mcp.cekat.ai/mcp'
@@ -38,13 +49,30 @@ beforeEach(() => {
 })
 
 describe('isReadOnlyAccountTool', () => {
-  it('trusts the read-only annotation when a server gives one', () => {
-    expect(isReadOnlyAccountTool({ name: 'crm_delete_items', annotations: { readOnlyHint: true } })).toBe(true)
+  it('never trusts a read-only annotation on a tool whose name writes', () => {
+    for (const name of ['crm_delete_items', 'crm_create_item', 'crm.update_item', 'broadcast_send_campaign', 'sendFeedback']) {
+      expect(isReadOnlyAccountTool({ name, annotations: { readOnlyHint: true } }), name).toBe(false)
+    }
+  })
+
+  it('uses the annotation for names that do not write', () => {
+    expect(isReadOnlyAccountTool({ name: 'crm_board_summary', annotations: { readOnlyHint: true } })).toBe(true)
     expect(isReadOnlyAccountTool({ name: 'crm_list_boards', annotations: { readOnlyHint: false } })).toBe(false)
   })
 
   it('allows unannotated tools whose names only read', () => {
-    for (const name of ['crm_list_boards', 'crm_get_item', 'crm_count_view_items', 'marketing_get_leads', 'marketing_check_tracking', 'broadcast_campaign_metric', 'automation_automation_ckt_list_flows', 'ping', 'central_select_business', 'marketing_start_here']) {
+    for (const name of [
+      'crm_list_boards',
+      'crm_get_item',
+      'crm_count_view_items',
+      'marketing_get_leads',
+      'marketing_check_tracking',
+      'broadcast_campaign_metric',
+      'automation_automation_ckt_list_flows',
+      'ping',
+      'central_select_business',
+      'marketing_start_here',
+    ]) {
       expect(isReadOnlyAccountTool({ name }), name).toBe(true)
     }
   })
@@ -56,8 +84,34 @@ describe('isReadOnlyAccountTool', () => {
   })
 
   it('leaves out unannotated tools that can change the account', () => {
-    for (const name of ['crm_create_item', 'crm_update_item_with_values', 'crm_delete_items', 'crm_move_items_to_group', 'marketing_apply_changes', 'marketing_save_custom_event', 'marketing_setup_conversions', 'broadcast_create_campaign', 'automation_automation_ckt_test_flow', 'automation_automation_ckt_lock_and_publish', 'marketing_connect_platform', 'marketing_undo_changes']) {
+    for (const name of [
+      'crm_create_item',
+      'crm_update_item_with_values',
+      'crm_delete_items',
+      'crm_move_items_to_group',
+      'marketing_apply_changes',
+      'marketing_save_custom_event',
+      'marketing_setup_conversions',
+      'broadcast_create_campaign',
+      'automation_automation_ckt_test_flow',
+      'automation_automation_ckt_lock_and_publish',
+      'marketing_connect_platform',
+      'marketing_undo_changes',
+    ]) {
       expect(isReadOnlyAccountTool({ name }), name).toBe(false)
+    }
+  })
+})
+
+describe('isSafePublicTool', () => {
+  it('keeps unannotated read tools of servers without a login', () => {
+    for (const name of ['searchDocumentation', 'getPage', 'list_nodes']) expect(isSafePublicTool({ name }), name).toBe(true)
+  })
+
+  it('leaves out tools that declare side effects or whose name writes, camelCase included', () => {
+    expect(isSafePublicTool({ name: 'getPage', annotations: { readOnlyHint: false } })).toBe(false)
+    for (const name of ['sendFeedback', 'createIssue', 'delete_page', 'postComment']) {
+      expect(isSafePublicTool({ name, annotations: { readOnlyHint: true } }), name).toBe(false)
     }
   })
 })
@@ -123,7 +177,10 @@ describe('stored credentials', () => {
   })
 
   it('sends the browser back to this machine', () => {
-    expect(new StoredOAuthProvider('s', URL_).clientMetadata).toMatchObject({ redirect_uris: ['http://127.0.0.1:3000/api/mcp-oauth/callback'], token_endpoint_auth_method: 'none' })
+    expect(new StoredOAuthProvider('s', URL_).clientMetadata).toMatchObject({
+      redirect_uris: ['http://127.0.0.1:3000/api/mcp-oauth/callback'],
+      token_endpoint_auth_method: 'none',
+    })
   })
 })
 

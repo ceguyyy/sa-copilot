@@ -29,14 +29,26 @@ function isTransferFailure(e: unknown): boolean {
   return code === '57014' || /Query read timeout|Connection terminated|ECONNRESET|ETIMEDOUT|EPIPE/i.test(message)
 }
 
-const UPLOAD_FAILED = 'Uploading to the cloud took too long or the connection dropped, so nothing was saved and the previous cloud backup is unchanged. Check your internet connection and try again.'
-const DOWNLOAD_FAILED = 'Downloading from the cloud took too long or the connection dropped. Nothing was restored and your local data is unchanged. Check your internet connection and try again.'
-interface DeviceState { device: string; revision: number; changeRevision?: number; syncedAt?: string }
-async function localRevision() { return (await queryOne<{ revision: number }>('select revision from local_change_clock where id=1'))!.revision }
-const stateFile = (workspace: string) => path.join(config.backupDir, `cloud-${createHash('sha256').update(`${config.cloud.databaseUrl}|${workspace}`).digest('hex').slice(0, 24)}.json`)
+const UPLOAD_FAILED =
+  'Uploading to the cloud took too long or the connection dropped, so nothing was saved and the previous cloud backup is unchanged. Check your internet connection and try again.'
+const DOWNLOAD_FAILED =
+  'Downloading from the cloud took too long or the connection dropped. Nothing was restored and your local data is unchanged. Check your internet connection and try again.'
+interface DeviceState {
+  device: string
+  revision: number
+  changeRevision?: number
+  syncedAt?: string
+}
+async function localRevision() {
+  return (await queryOne<{ revision: number }>('select revision from local_change_clock where id=1'))!.revision
+}
+const stateFile = (workspace: string) =>
+  path.join(config.backupDir, `cloud-${createHash('sha256').update(`${config.cloud.databaseUrl}|${workspace}`).digest('hex').slice(0, 24)}.json`)
 
 async function deviceState(workspace: string): Promise<DeviceState> {
-  try { return JSON.parse(await readFile(stateFile(workspace), 'utf8')) } catch (e) {
+  try {
+    return JSON.parse(await readFile(stateFile(workspace), 'utf8'))
+  } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
     const state = { device: `${os.hostname()}-${randomUUID().slice(0, 8)}`, revision: 0 }
     await saveState(workspace, state)
@@ -58,18 +70,27 @@ export async function connectCloud(): Promise<pg.Client> {
   // Never allow the connection string to disable TLS or certificate verification.
   for (const key of ['sslmode', 'ssl', 'sslcert', 'sslkey', 'sslrootcert']) url.searchParams.delete(key)
   const supabaseHost = url.hostname.endsWith('.pooler.supabase.com') || url.hostname.endsWith('.supabase.co')
-  const client = new pg.Client({ connectionString: url.toString(), ssl: {
-    rejectUnauthorized: true,
-    ...(supabaseHost ? { ca: SUPABASE_CA } : {}),
-  }, connectionTimeoutMillis: 15_000, query_timeout: 60_000 })
-  try { await client.connect(); return client } catch {
+  const client = new pg.Client({
+    connectionString: url.toString(),
+    ssl: {
+      rejectUnauthorized: true,
+      ...(supabaseHost ? { ca: SUPABASE_CA } : {}),
+    },
+    connectionTimeoutMillis: 15_000,
+    query_timeout: 60_000,
+  })
+  try {
+    await client.connect()
+    return client
+  } catch {
     await client.end().catch(() => {})
     throw new HttpError(502, 'Cannot connect to cloud database. Check the Supabase Session pooler URL, password, and TLS certificate.')
   }
 }
 
 export function assertRevision(local: number, remote: number) {
-  if (local !== remote) throw new HttpError(409, 'Another computer has published data. Download cloud data first; save a local backup if you need to keep your changes.')
+  if (local !== remote)
+    throw new HttpError(409, 'Another computer has published data. Download cloud data first; save a local backup if you need to keep your changes.')
 }
 
 export async function cloudStatus(workspace: string): Promise<CloudStatus> {
@@ -78,14 +99,29 @@ export async function cloudStatus(workspace: string): Promise<CloudStatus> {
   const changes = await localRevision()
   const client = await connectCloud()
   try {
-    const { rows } = await client.query(`select w.revision, s.device, s.updated_at from sa_copilot_sync.workspaces w
-      left join sa_copilot_sync.snapshots s on s.workspace_id = w.id and s.revision = w.revision where w.id = $1`, [workspace])
-    return { configured: true, workspace, device: state.device, localRevision: state.revision,
-      remoteRevision: rows[0]?.revision ?? 0, updatedAt: rows[0]?.updated_at?.toISOString(), updatedBy: rows[0]?.device, lastSyncedAt: state.syncedAt, localChanges: state.changeRevision === undefined ? undefined : changes !== state.changeRevision, localChangeStatus: state.changeRevision === undefined ? 'unknown' : changes !== state.changeRevision ? 'changed' : 'clean' }
+    const { rows } = await client.query(
+      `select w.revision, s.device, s.updated_at from sa_copilot_sync.workspaces w
+      left join sa_copilot_sync.snapshots s on s.workspace_id = w.id and s.revision = w.revision where w.id = $1`,
+      [workspace],
+    )
+    return {
+      configured: true,
+      workspace,
+      device: state.device,
+      localRevision: state.revision,
+      remoteRevision: rows[0]?.revision ?? 0,
+      updatedAt: rows[0]?.updated_at?.toISOString(),
+      updatedBy: rows[0]?.device,
+      lastSyncedAt: state.syncedAt,
+      localChanges: state.changeRevision === undefined ? undefined : changes !== state.changeRevision,
+      localChangeStatus: state.changeRevision === undefined ? 'unknown' : changes !== state.changeRevision ? 'changed' : 'clean',
+    }
   } catch (e) {
     if ((e as { code?: string }).code === '42P01') throw new HttpError(400, 'Run db/supabase-sync.sql in your Supabase SQL editor first')
     throw e
-  } finally { await client.end() }
+  } finally {
+    await client.end()
+  }
 }
 
 /** What one upload sends: a small snapshot plus new files, or (without the file store) one full backup. */
@@ -120,10 +156,24 @@ export async function pushCloud(workspace: string) {
       assertRevision(state.revision, rows[0].revision)
       const revision = rows[0].revision + 1
       if (hashes) {
-        await client.query(snapshotQuery('insert into sa_copilot_sync.snapshots(workspace_id, revision, device, data, blob_hashes) values ($1, $2, $3, $4, $5)',
-          [workspace, revision, state.device, Buffer.from(data), [...new Set(Object.values(hashes))]]))
+        await client.query(
+          snapshotQuery('insert into sa_copilot_sync.snapshots(workspace_id, revision, device, data, blob_hashes) values ($1, $2, $3, $4, $5)', [
+            workspace,
+            revision,
+            state.device,
+            Buffer.from(data),
+            [...new Set(Object.values(hashes))],
+          ]),
+        )
       } else {
-        await client.query(snapshotQuery('insert into sa_copilot_sync.snapshots(workspace_id, revision, device, data) values ($1, $2, $3, $4)', [workspace, revision, state.device, Buffer.from(data)]))
+        await client.query(
+          snapshotQuery('insert into sa_copilot_sync.snapshots(workspace_id, revision, device, data) values ($1, $2, $3, $4)', [
+            workspace,
+            revision,
+            state.device,
+            Buffer.from(data),
+          ]),
+        )
       }
       await client.query('update sa_copilot_sync.workspaces set revision = $2 where id = $1', [workspace, revision])
       await client.query('delete from sa_copilot_sync.snapshots where workspace_id = $1 and revision <= $2', [workspace, revision - 10])
@@ -139,15 +189,22 @@ export async function pushCloud(workspace: string) {
         throw new HttpError(504, UPLOAD_FAILED)
       }
       throw e
-    } finally { await client.end().catch(() => {}) }
+    } finally {
+      await client.end().catch(() => {})
+    }
   })
 }
 
 /** The full backup behind the current cloud revision, with every file checked against its hash. */
 async function downloadSnapshot(client: pg.Client, workspace: string, expectedRevision: number): Promise<Uint8Array> {
   await client.query(`set statement_timeout = ${SNAPSHOT_TIMEOUT_MS}`)
-  const { rows } = await client.query(snapshotQuery(`select s.data, w.revision from sa_copilot_sync.workspaces w
-    join sa_copilot_sync.snapshots s on s.workspace_id = w.id and s.revision = w.revision where w.id = $1`, [workspace]))
+  const { rows } = await client.query(
+    snapshotQuery(
+      `select s.data, w.revision from sa_copilot_sync.workspaces w
+    join sa_copilot_sync.snapshots s on s.workspace_id = w.id and s.revision = w.revision where w.id = $1`,
+      [workspace],
+    ),
+  )
   if (!rows.length) throw new HttpError(404, 'No cloud backup yet. Upload from your first computer.')
   if (rows[0].revision !== expectedRevision) throw new HttpError(409, 'Cloud changed. Refresh its status before downloading.')
   const raw = new Uint8Array(rows[0].data)
@@ -171,7 +228,9 @@ export async function pullCloud(expectedRevision: number, workspace: string) {
       }
       if (e instanceof BackupError) throw new HttpError(502, e.message)
       throw e
-    } finally { await client.end().catch(() => {}) }
+    } finally {
+      await client.end().catch(() => {})
+    }
     // Validated in full before restoreBackup touches anything; restoreBackup saves a safety backup first.
     unpackBackup(data)
     const result = await restoreBackup(data)

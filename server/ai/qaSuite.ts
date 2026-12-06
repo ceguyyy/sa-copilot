@@ -20,7 +20,10 @@ type SuiteRow = { id: string; name: string; context: string; cases: CaseScript[]
 async function loadSuite(id: string): Promise<{ suite: SuiteRow; reference: string }> {
   const suite = await queryOne<SuiteRow>('select id, name, context, cases from qa_suites where id = $1', [id])
   if (!suite) throw new HttpError(404, 'QA suite not found')
-  const knowledge = await query<{ name: string; extracted_text: string }>('select name, extracted_text from qa_suite_knowledge where suite_id = $1 order by created_at', [id])
+  const knowledge = await query<{ name: string; extracted_text: string }>(
+    'select name, extracted_text from qa_suite_knowledge where suite_id = $1 order by created_at',
+    [id],
+  )
   const reference = [
     suite.context.trim() && `ABOUT THE AGENT UNDER TEST:\n${suite.context.trim()}`,
     ...knowledge.map((k) => `### Knowledge: ${k.name}\n${k.extracted_text}`),

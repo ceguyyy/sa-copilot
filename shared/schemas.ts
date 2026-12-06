@@ -4,18 +4,7 @@
 
 import { DECK_SCHEMA, deckProblems, emptyDeck, type DeckContent } from './deck/types.ts'
 
-export const DOC_TYPES = [
-  'assessment',
-  'tor',
-  'timeline',
-  'sow_cekat',
-  'sow_cif',
-  'onboarding',
-  'user_journey',
-  'diagram',
-  'custom',
-  'deck',
-] as const
+export const DOC_TYPES = ['assessment', 'tor', 'timeline', 'sow_cekat', 'sow_cif', 'onboarding', 'user_journey', 'diagram', 'custom', 'deck'] as const
 
 export type DocType = (typeof DOC_TYPES)[number]
 
@@ -38,16 +27,7 @@ export const DOC_LABELS: Record<DocType, string> = {
 /** Pipeline order shown on the project overview. Diagrams are free-floating. */
 export const PIPELINE: DocType[] = ['assessment', 'tor', 'timeline', 'sow_cekat', 'sow_cif', 'onboarding', 'user_journey', 'deck']
 
-export const DIAGRAM_KINDS = [
-  'activity',
-  'sequence',
-  'flowchart',
-  'state',
-  'class',
-  'er',
-  'journey',
-  'gantt',
-] as const
+export const DIAGRAM_KINDS = ['activity', 'sequence', 'flowchart', 'state', 'class', 'er', 'journey', 'gantt'] as const
 export type DiagramKind = (typeof DIAGRAM_KINDS)[number]
 
 // ---------- Content types ----------
@@ -274,6 +254,56 @@ export const DOC_SCHEMAS: Record<DocType, JsonSchema> = {
 export function isDocType(value: unknown): value is DocType {
   return typeof value === 'string' && (DOC_TYPES as readonly string[]).includes(value)
 }
+
+/** The array fields each document type must have (the deck and diagram have none). */
+const ARRAY_FIELDS: Partial<Record<DocType, string[]>> = {
+  assessment: ['rows'],
+  tor: ['rows'],
+  timeline: ['rows', 'notes'],
+  sow_cekat: ['meta', 'sections'],
+  sow_cif: ['meta', 'sections'],
+  custom: ['meta', 'sections'],
+  onboarding: ['sections'],
+  user_journey: ['sheets'],
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const parseJsonText = (v: unknown): unknown => {
+  if (typeof v !== 'string' || !/^\s*[[{]/.test(v)) return v
+  try {
+    return JSON.parse(v)
+  } catch {
+    return v
+  }
+}
+
+/**
+ * Repairs the harmless ways a model (often through a proxy, where the document comes back as tool arguments) bends
+ * a document's shape: the document wrapped in one extra key ({"document": {...}}), array fields sent as JSON text,
+ * and a SOW's meta sent as an object instead of [{key, value}]. Returns a new object; anything else is left for
+ * validateContent to report.
+ */
+export function coerceDocument(type: DocType, content: unknown): unknown {
+  const fields = ARRAY_FIELDS[type]
+  let doc = parseJsonText(content)
+  if (!fields || !isRecord(doc)) return doc
+  for (let depth = 0; depth < 2 && isRecord(doc) && !fields.some((f) => f in (doc as Record<string, unknown>)); depth++) {
+    const values = Object.values(doc).map(parseJsonText).filter(isRecord)
+    const inner = values.find((v) => fields.some((f) => f in v))
+    if (!inner) break
+    doc = inner
+  }
+  if (!isRecord(doc)) return doc
+  const fixed: Record<string, unknown> = { ...doc }
+  for (const f of fields) fixed[f] = parseJsonText(fixed[f])
+  if (fields.includes('meta') && isRecord(fixed.meta)) {
+    fixed.meta = Object.entries(fixed.meta).map(([key, value]) => ({ key, value: typeof value === 'string' ? value : JSON.stringify(value) }))
+  }
+  return fixed
+}
+
+/** For error messages: which top-level keys a model returned. */
+export const describeKeys = (content: unknown): string => (isRecord(content) ? Object.keys(content).slice(0, 8).join(', ') || 'none' : typeof content)
 
 /** Minimal runtime shape check shared by edge function and UI (structured outputs already enforce the schema). */
 export function validateContent(type: DocType, content: unknown): string | null {

@@ -2,7 +2,7 @@
 import OpenAI from 'openai'
 import type { ChatCompletionContentPart, ChatCompletionMessageParam, ChatCompletionTool } from 'openai/resources/chat/completions'
 import { config } from '../../config.ts'
-import { MAX_TOOL_ROUNDS, TooManyToolRounds, resolveToolName, type RunRequest, type RunResult } from './types.ts'
+import { MAX_TOOL_ROUNDS, TooManyToolRounds, logUsage, resolveToolName, type RunRequest, type RunResult } from './types.ts'
 
 const client = config.anthropic.baseURL
   ? new OpenAI({ apiKey: config.anthropic.apiKey ?? 'none', baseURL: `${config.anthropic.baseURL.replace(/\/+$/, '')}/v1` })
@@ -57,6 +57,7 @@ export async function runOpenAI(req: RunRequest): Promise<RunResult> {
       model: model.id,
       messages,
       stream: true,
+      stream_options: { include_usage: true },
       ...(model.maxOutput ? { max_tokens: Math.min(req.maxTokens, model.maxOutput) } : {}),
       ...(tools.length ? { tools, tool_choice: 'auto' as const } : {}),
       ...(req.effort ? { reasoning_effort: req.effort } : {}),
@@ -66,6 +67,10 @@ export async function runOpenAI(req: RunRequest): Promise<RunResult> {
     let finish = ''
     const calls: PendingCall[] = []
     for await (const chunk of stream) {
+      if (chunk.usage) {
+        const u = chunk.usage
+        logUsage(model.id, { input: u.prompt_tokens, cached: u.prompt_tokens_details?.cached_tokens ?? 0, output: u.completion_tokens })
+      }
       const choice = chunk.choices[0]
       if (!choice) continue
       if (choice.finish_reason) finish = choice.finish_reason

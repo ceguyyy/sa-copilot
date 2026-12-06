@@ -8,8 +8,10 @@ const MAX_MESSAGE_CHARS = 1_000
 const MAX_REFERENCE_CHARS = 120_000
 
 const referenceBlock = (reference: string) =>
-  reference.trim() ? `REFERENCE — what the agent should know and do (facts in replies must match it):
-${reference.slice(0, MAX_REFERENCE_CHARS)}` : ''
+  reference.trim()
+    ? `REFERENCE — what the agent should know and do (facts in replies must match it):
+${reference.slice(0, MAX_REFERENCE_CHARS)}`
+    : ''
 export type Turn = { sent: string; replies: string[] }
 
 const transcript = (turns: Turn[]) => turns.map((t) => `Customer: ${t.sent}\nAgent: ${t.replies.join('\n') || '(no reply)'}`).join('\n\n')
@@ -67,7 +69,7 @@ export async function judgeCase(title: string, goal: string, steps: QaPlanStep[]
       referenceBlock(reference),
       `Happy case: ${title}. Goal: ${goal || '(none)'}`,
       `Steps (JSON):\n${JSON.stringify(items, null, 2)}`,
-      'For every step, judge whether the agent\'s replies meet the expected reply in substance (same intent, correct facts, asks for the right thing). Wording may differ. Fail it when facts are wrong or contradict the reference, it ignores the request, asks the wrong thing, or contradicts the expected behaviour. Give a one-sentence reason in the project language.',
+      "For every step, judge whether the agent's replies meet the expected reply in substance (same intent, correct facts, asks for the right thing). Wording may differ. Fail it when facts are wrong or contradict the reference, it ignores the request, asks the wrong thing, or contradicts the expected behaviour. Give a one-sentence reason in the project language.",
     ].join('\n\n'),
     schema: obj({ steps: arr(obj({ verdict: { type: 'string', enum: ['pass', 'fail'] }, reason: str('Why, one sentence') }), 'One per step, in order') }),
     resultName: 'QA verdicts',
@@ -89,5 +91,8 @@ export async function summarizeRun(cases: QaCaseResult[], reference: string): Pr
     resultName: 'QA summary',
     maxTokens: 8000,
   })
-  return { summary: typeof data.summary === 'string' ? data.summary.trim() : '', revisionPrompt: typeof data.revisionPrompt === 'string' ? data.revisionPrompt.trim() : '' }
+  return {
+    summary: typeof data.summary === 'string' ? data.summary.trim() : '',
+    revisionPrompt: typeof data.revisionPrompt === 'string' ? data.revisionPrompt.trim() : '',
+  }
 }
