@@ -111,6 +111,8 @@ Sync is **manual snapshot transfer**, not live collaboration or automatic mergin
 
 ## Run from the repo (Windows and macOS)
 
+Full developer guide (tech stack, what to install, tests): [docs/SETUP.md](docs/SETUP.md).
+
 Running from the repo needs **three things running at the same time**:
 
 | What | Where | Check it with |
@@ -205,7 +207,7 @@ After `git pull`, run `npm install` once, then `npm start` (it rebuilds the UI).
 | `npm run dev` + `npm run dev:server` | Vite on :5173 (proxies `/api`) + server with `--watch`, for development |
 | `npm run desktop` | Build and run the Electron desktop app from the repo (`SA_COPILOT_DATA_DIR` = throwaway data folder) |
 | `npm run dist:win` / `npm run dist:mac` | Build the installers into `release/`; see [docs/BUILD.md](docs/BUILD.md) |
-| `npm test` | Vitest unit and integration tests |
+| `npm test` | Vitest unit and integration tests (integration tests need `TEST_DATABASE_URL`; see [docs/SETUP.md](docs/SETUP.md#checks-and-tests)) |
 | `npm run build` | Type-check everything + production UI build |
 
 ## Stack
