@@ -33,6 +33,7 @@ import { callMcpTool } from './mcp.ts'
 import { activeModel, getEffort, listModels, selectModel, setEffort } from './models.ts'
 import { streamResponse, type Stream } from './stream.ts'
 import { activitySnapshot, trackActivity } from './activity.ts'
+import { createSowOutline, generateSowSections } from './sowSections.ts'
 
 const HISTORY_LIMIT = 40
 const MAX_INSTRUCTION_CHARS = 8000
@@ -101,6 +102,8 @@ ai.post('/qa-suite-cases', streamed(generateSuiteCases))
 ai.post('/qa-suite-prepare', streamed(prepareSuiteQa))
 ai.post('/qa-suite-run', streamed(runSuiteQa))
 ai.post('/poc-qa-stop', (c) => c.json({ isStopping: stopQa() }))
+ai.post('/sow-outline', streamed(createSowOutline))
+ai.post('/sow-sections', streamed(generateSowSections))
 
 ai.get('/models', async (c) => {
   const [models, selected, effort] = await Promise.all([listModels(), activeModel(), getEffort()])

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Sparkles } from 'lucide-react'
 import { useState } from 'react'
-import { DIAGRAM_KINDS, type DiagramContent, type DocType } from '../../shared/schemas.ts'
+import { DIAGRAM_KINDS, type DiagramContent, type DocType, type SowContent } from '../../shared/schemas.ts'
 import { skillsApi } from '../lib/api'
 import type { GenerateParams } from '../lib/useGenerate'
 import { useRequestFiles } from '../lib/useRequestFiles'
@@ -13,6 +13,7 @@ import { Button, ErrorNote, Field, Select, Textarea } from './ui'
 interface Props {
   docType: DocType
   documentId: string
+  sowContent?: SowContent
   currentKind?: DiagramContent['kind']
   running: boolean
   chars: number
@@ -32,11 +33,15 @@ const SUGGESTIONS: Partial<Record<DocType, string[]>> = {
   onboarding: ['Tambahkan section untuk integrasi API'],
   user_journey: ['Tambahkan idle respon 5 menit untuk setiap menu', 'Tambahkan respon error API di setiap hit API'],
   diagram: ['Tambahkan jalur eskalasi ke human agent', 'Pecah per swimlane aktor'],
-  deck: ['Isi presenter: Christian Gunawan, Solution Architect', 'Buat mockup pakai nama klinik klien', 'Sesuaikan arsitektur dengan integrasi HIS yang disebut di requirement'],
+  deck: [
+    'Isi presenter: Christian Gunawan, Solution Architect',
+    'Buat mockup pakai nama klinik klien',
+    'Sesuaikan arsitektur dengan integrasi HIS yang disebut di requirement',
+  ],
   custom: ['Cek fitur Cekat di dokumentasi dan perbaiki bagian yang tidak akurat', 'Ringkas jadi maksimal 2 halaman'],
 }
 
-export function AiPanel({ docType, documentId, currentKind, running, chars, activity, error, dirty, onRun }: Props) {
+export function AiPanel({ docType, documentId, sowContent, currentKind, running, chars, activity, error, dirty, onRun }: Props) {
   const skills = useQuery({ queryKey: ['skills'], queryFn: skillsApi.list })
   const options = skills.data?.filter((s) => s.output_type === docType) ?? []
   const [skillId, setSkillId] = useState('')
@@ -44,6 +49,8 @@ export function AiPanel({ docType, documentId, currentKind, running, chars, acti
   const [kind, setKind] = useState<string>(currentKind ?? 'activity')
   const files = useRequestFiles()
   const [maxTokens, setMaxTokens] = useOutputLimit()
+  const [selectedSections, setSelectedSections] = useState<number[]>([])
+  const isSow = docType === 'sow_cekat' || docType === 'sow_cif'
 
   function run() {
     onRun({
@@ -54,6 +61,7 @@ export function AiPanel({ docType, documentId, currentKind, running, chars, acti
       diagramKind: docType === 'diagram' ? kind : undefined,
       attachmentIds: files.ids,
       maxTokens,
+      ...(isSow && sowContent && selectedSections.length ? { sectionIndexes: selectedSections } : {}),
     })
     setInstruction('')
     files.clear()
@@ -84,6 +92,35 @@ export function AiPanel({ docType, documentId, currentKind, running, chars, acti
           </Select>
         </Field>
       )}
+      {isSow && sowContent && (
+        <fieldset className="space-y-2 rounded-lg border border-line bg-panel p-3">
+          <legend className="px-1 text-xs font-semibold">Generate selected SOW sections</legend>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-muted">Each selected section gets the full project and SOW context.</p>
+            <button
+              type="button"
+              className="shrink-0 text-xs font-medium text-forest hover:underline"
+              onClick={() => setSelectedSections(selectedSections.length === sowContent.sections.length ? [] : sowContent.sections.map((_, i) => i))}
+            >
+              {selectedSections.length === sowContent.sections.length ? 'Clear all' : 'Select all'}
+            </button>
+          </div>
+          <div className="max-h-48 space-y-1 overflow-auto">
+            {sowContent.sections.map((section, index) => (
+              <label key={`${index}-${section.title}`} className="flex cursor-pointer items-start gap-2 rounded px-1 py-1 text-sm hover:bg-paper">
+                <input
+                  type="checkbox"
+                  checked={selectedSections.includes(index)}
+                  onChange={(e) =>
+                    setSelectedSections((current) => (e.target.checked ? [...current, index].sort((a, b) => a - b) : current.filter((i) => i !== index)))
+                  }
+                />
+                <span>{section.title}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
       <Field label="Instruction" hint="Empty = regenerate from the latest requirements & documents.">
         <Textarea rows={4} value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder="Apa yang mau diubah?" />
       </Field>
@@ -91,14 +128,22 @@ export function AiPanel({ docType, documentId, currentKind, running, chars, acti
       <MaxTokensSelect value={maxTokens} onChange={setMaxTokens} />
       <div className="flex flex-wrap gap-1.5">
         {SUGGESTIONS[docType]?.map((s) => (
-          <button key={s} onClick={() => setInstruction(s)} className="rounded-full border border-line bg-panel px-2 py-0.5 text-[11px] text-muted hover:border-ember hover:text-ember">
+          <button
+            key={s}
+            onClick={() => setInstruction(s)}
+            className="rounded-full border border-line bg-panel px-2 py-0.5 text-[11px] text-muted hover:border-ember hover:text-ember"
+          >
             {s}
           </button>
         ))}
       </div>
       {dirty && <p className="text-xs text-warn">You have unsaved edits — save them first, or the AI will revise the last saved version.</p>}
       <Button variant="ai" className="w-full" loading={running} disabled={files.uploading} onClick={run} icon={<Sparkles className="size-4" />}>
-        {running ? `Writing… ${chars.toLocaleString()} chars` : 'Create new version'}
+        {running
+          ? `Writing… ${chars.toLocaleString()} chars`
+          : isSow && selectedSections.length
+            ? `Generate ${selectedSections.length} selected section${selectedSections.length === 1 ? '' : 's'}`
+            : 'Revise with AI'}
       </Button>
       {running && activity && (
         <p className="truncate font-mono text-[11px] text-ember" aria-live="polite" title={activity}>
