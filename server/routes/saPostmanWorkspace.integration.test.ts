@@ -19,7 +19,7 @@ describe.skipIf(!url)('SAPostman workspace with PostgreSQL',()=>{
  },30000)
  afterAll(async()=>{if(server)await new Promise<void>(resolve=>server.close(()=>resolve()));await db?.pool.end()})
  const request=(path:string,method='GET',body?:unknown)=>app.request('/api/sapostman'+path,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
- it('saves, updates with conflict detection, loads old versions and deletes',async()=>{
+ it('saves, updates with conflict detection, loads old versions and moves deleted APIs to Trash',async()=>{
   const e={...endpointFromRequest({url:target}),name:'Ticket API'}
   const created=await (await request('/requests','POST',e)).json();expect(created.version).toBe(1)
   const updated=await (await request(`/requests/${created.id}`,'PUT',{expectedVersion:1,config:{...e,docs:'New docs'}})).json();expect(updated.version).toBe(2)
@@ -28,7 +28,9 @@ describe.skipIf(!url)('SAPostman workspace with PostgreSQL',()=>{
   await request(`/requests/${created.id}`,'PUT',{expectedVersion:2,config:versions[1].config})
   expect((await (await request('/requests')).json())[0].version).toBe(3)
   await request(`/requests/${created.id}`,'DELETE');expect(await (await request('/requests')).json()).toEqual([])
-  expect(await (await request(`/requests/${created.id}/versions`)).json()).toEqual([])
+  // Trash keeps the history and records the deletion as a new version.
+  const kept=await (await request(`/requests/${created.id}/versions`)).json();expect(kept.map((v:{version:number})=>v.version)).toEqual([4,3,2,1])
+  expect((await request(`/requests/${created.id}`,'DELETE')).status).toBe(409)
  })
  it('sends to a real local endpoint and persists success, errors and assertions',async()=>{
   const e={...endpointFromRequest({url:target,method:'POST',body:'{"action":"ticket"}',headers:[{name:'Authorization',value:'Bearer private-token'}]}),name:'Create ticket'}
@@ -45,9 +47,10 @@ describe.skipIf(!url)('SAPostman workspace with PostgreSQL',()=>{
  })
  it('keeps saved endpoints and version history through backup/restore',async()=>{
   const e={...endpointFromRequest({url:target}),name:'Portable endpoint'}
+  const before=(await db.query<{n:number}>('select count(*)::int as n from sa_requests'))[0].n
   const saved=await (await request('/requests','POST',e)).json()
   const {createBackup,restoreBackup}=await import('../backup/service.ts')
-  const backup=await createBackup();expect(backup.manifest.tables.sa_requests).toBe(1)
+  const backup=await createBackup();expect(backup.manifest.tables.sa_requests).toBe(before+1)
   await request(`/requests/${saved.id}`,'DELETE')
   await restoreBackup(backup.data)
   expect((await (await request('/requests')).json())[0].id).toBe(saved.id)
@@ -60,11 +63,13 @@ describe.skipIf(!url)('SAPostman workspace with PostgreSQL',()=>{
   const saved=await(await request('/requests','POST',endpoint)).json()
   const exported=await(await request(`/collections/${collection.id}/export`)).json()
   expect(exported.name).toBe('Weather');expect(exported.endpoints[0].docsHtml).toContain('<u>');expect(exported.endpoints[0].auth.token).toBe('')
-  expect((await request(`/collections/${collection.id}`,'DELETE')).status).toBe(409)
   await request(`/collections/${collection.id}`,'PUT',{name:'Weather APIs'})
   expect((await(await request('/collections')).json())[0].name).toBe('Weather APIs')
   const backup=await(await import('../backup/service.ts')).createBackup();expect(backup.manifest.tables.sa_collections).toBe(1)
-  await request(`/requests/${saved.id}`,'DELETE');await request(`/collections/${collection.id}`,'DELETE')
+  // Deleting a collection keeps its APIs: they move out of it instead of blocking the delete.
+  expect(await(await request(`/collections/${collection.id}`,'DELETE')).json()).toEqual({deleted:true,moved:1})
+  const remaining=(await(await request('/requests')).json()).find((r:{id:string})=>r.id===saved.id)
+  expect(remaining.config.collectionId).toBeNull()
   expect(await(await request('/collections')).json()).toEqual([])
  })
  it('persists scoped variables, imports atomically, previews without sending, and backs environments up',async()=>{
