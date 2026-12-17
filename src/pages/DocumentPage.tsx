@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowLeft, BookmarkCheck, BookmarkPlus, Download, Eye, F
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { DOC_LABELS, type AnyDocContent } from '../../shared/schemas.ts'
+import type { SowContent } from '../../shared/schemas.ts'
 import { AiPanel } from '../components/AiPanel'
 import { DiagramSplitPanel } from '../components/DiagramSplitPanel'
 import { DocEditor } from '../components/editors/DocEditor'
@@ -118,7 +119,10 @@ function DocumentView() {
 
   const diffLines =
     mode === 'diff' && latest && shown
-      ? lineDiff(toMarkdown(d.type, d.title, (viewingOld ? selected.content : latest.content) as AnyDocContent), toMarkdown(d.type, d.title, viewingOld ? latest.content : draft!))
+      ? lineDiff(
+          toMarkdown(d.type, d.title, (viewingOld ? selected.content : latest.content) as AnyDocContent),
+          toMarkdown(d.type, d.title, viewingOld ? latest.content : draft!),
+        )
       : []
 
   return (
@@ -178,7 +182,12 @@ function DocumentView() {
                   .xlsx
                 </Button>
               )}
-              <Button variant="danger" aria-label="Delete document" icon={<Trash2 className="size-4" />} onClick={() => confirm('Delete this document and all its versions?') && remove.mutate()} />
+              <Button
+                variant="danger"
+                aria-label="Delete document"
+                icon={<Trash2 className="size-4" />}
+                onClick={() => confirm('Delete this document and all its versions?') && remove.mutate()}
+              />
             </div>
           </div>
         </div>
@@ -195,10 +204,16 @@ function DocumentView() {
         <ErrorNote error={exporter.error ?? rename.error ?? knowledge.error ?? openFolder.error ?? remove.error ?? versions.error} />
 
         <ReviewAlerts projectId={projectId} documentId={documentId} />
-        <DocumentEvidence documentId={documentId} projectId={projectId} versionNo={selected?.version_no ?? latest?.version_no} content={selected?.content ?? draft ?? latest?.content} />
+        <DocumentEvidence
+          documentId={documentId}
+          projectId={projectId}
+          versionNo={selected?.version_no ?? latest?.version_no}
+          content={selected?.content ?? draft ?? latest?.content}
+        />
         {timelineOutdated && (
           <div className="flex items-center gap-2 rounded-md border border-warn/40 bg-ember-soft px-3 py-2 text-sm text-warn">
-            <AlertTriangle className="size-4 shrink-0" /> The Timeline changed after this SOW was last saved. Revise with AI → "Update timeline" to sync mandays.
+            <AlertTriangle className="size-4 shrink-0" /> The Timeline changed after this SOW was last saved. Revise with AI → "Update timeline" to sync
+            mandays.
           </div>
         )}
 
@@ -274,6 +289,7 @@ function DocumentView() {
         <AiPanel
           docType={d.type}
           documentId={documentId}
+          sowContent={d.type === 'sow_cekat' || d.type === 'sow_cif' ? (latest?.content as SowContent | undefined) : undefined}
           currentKind={d.type === 'diagram' ? (latest?.content as { kind?: never })?.kind : undefined}
           running={!!gen.running}
           chars={gen.chars}

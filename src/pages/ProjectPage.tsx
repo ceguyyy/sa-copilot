@@ -47,6 +47,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { auditApi, demoApi, documentsApi, filesApi, pocsApi, projectsApi, questionsApi, sourcesApi } from '../lib/api'
 import { PROJECT_STATUSES, type DocumentRow, type ProjectStatus } from '../lib/types'
 import { useGenerate } from '../lib/useGenerate'
+import type { SowOutline } from '../lib/ai'
+
+type PendingSow = { docType: 'sow_cekat' | 'sow_cif'; instruction: string; maxTokens?: number; outline: SowOutline; selected: number[] }
 
 const TABS = [
   {
@@ -161,6 +164,7 @@ export function ProjectPage() {
   const docs = useQuery({ queryKey: ['documents', projectId], queryFn: () => documentsApi.list(projectId) })
   const pocs = useQuery({ queryKey: ['pocs', projectId], queryFn: () => pocsApi.list(projectId) })
   const gen = useGenerate(projectId)
+  const [pendingSow, setPendingSow] = useState<PendingSow | null>(null)
   // Same query keys as the panels, so the tab summaries share their cache.
   const sources = useQuery({ queryKey: ['sources', projectId], queryFn: () => sourcesApi.list(projectId) })
   const files = useQuery({ queryKey: ['files', projectId], queryFn: () => filesApi.list(projectId) })
@@ -197,8 +201,24 @@ export function ProjectPage() {
   })
 
   async function generateAndOpen(docType: DocType, extra: { diagramKind?: string; templateId?: string; instruction?: string; maxTokens?: number } = {}) {
+    if (docType === 'sow_cekat' || docType === 'sow_cif') {
+      const outline = await gen.outlineSow({ docType, ...extra })
+      if (outline)
+        setPendingSow({ docType, instruction: extra.instruction ?? '', maxTokens: extra.maxTokens, outline, selected: outline.sections.map((_, i) => i) })
+      return
+    }
     const done = await gen.run({ docType, ...extra })
     if (done?.documentId) navigate(`/projects/${projectId}/docs/${done.documentId}`)
+  }
+
+  async function generateSelectedSow() {
+    if (!pendingSow?.selected.length) return
+    const { docType, instruction, maxTokens, outline, selected } = pendingSow
+    const done = await gen.run({ docType, instruction, maxTokens, outline, sectionIndexes: selected })
+    if (done?.documentId) {
+      setPendingSow(null)
+      navigate(`/projects/${projectId}/docs/${done.documentId}`)
+    }
   }
 
   if (project.isLoading) return <Spinner />
@@ -447,7 +467,82 @@ export function ProjectPage() {
         )}
       </div>
 
+      {pendingSow && (
+        <SowSectionPicker
+          draft={pendingSow}
+          busy={!!gen.running}
+          onDraftChange={(next) => setPendingSow(next)}
+          onGenerate={() => void generateSelectedSow()}
+          onClose={() => setPendingSow(null)}
+        />
+      )}
       <ChatPanel projectId={projectId} focus={tab.focus} starters={[...tab.starters]} size={chatSize} onSizeChange={setChatSize} />
+    </div>
+  )
+}
+
+function SowSectionPicker({
+  draft,
+  busy,
+  onDraftChange,
+  onGenerate,
+  onClose,
+}: {
+  draft: PendingSow
+  busy: boolean
+  onDraftChange: (value: PendingSow) => void
+  onGenerate: () => void
+  onClose: () => void
+}) {
+  const allSelected = draft.selected.length === draft.outline.sections.length
+  const toggle = (index: number, checked: boolean) =>
+    onDraftChange({ ...draft, selected: checked ? [...draft.selected, index].sort((a, b) => a - b) : draft.selected.filter((i) => i !== index) })
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" role="presentation">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sow-section-title"
+        className="w-full max-w-xl space-y-4 rounded-xl border border-line bg-panel p-5 shadow-2xl"
+      >
+        <div>
+          <h2 id="sow-section-title" className="font-display text-xl font-semibold">
+            Pilih section SOW
+          </h2>
+          <p className="mt-1 text-sm text-muted">
+            Kerangka dibuat dari skill SOW dan konteks proyek. Setiap section terpilih akan ditulis dengan konteks requirement, Assessment, TOR, dan Timeline.
+          </p>
+        </div>
+        <div className="flex items-center justify-between border-b border-line pb-2 text-sm">
+          <span>
+            {draft.selected.length} dari {draft.outline.sections.length} dipilih
+          </span>
+          <button
+            type="button"
+            className="font-medium text-forest hover:underline"
+            onClick={() => onDraftChange({ ...draft, selected: allSelected ? [] : draft.outline.sections.map((_, i) => i) })}
+          >
+            {allSelected ? 'Hapus pilihan' : 'Pilih semua'}
+          </button>
+        </div>
+        <div className="max-h-[45vh] space-y-1 overflow-auto">
+          {draft.outline.sections.map((section, index) => (
+            <label key={`${index}-${section.title}`} className="flex cursor-pointer items-start gap-2 rounded-md px-2 py-2 text-sm hover:bg-paper">
+              <input type="checkbox" checked={draft.selected.includes(index)} onChange={(e) => toggle(index, e.target.checked)} />
+              <span>{section.title}</span>
+            </label>
+          ))}
+        </div>
+        <p className="text-xs text-muted">AI akan memanggil model satu kali per section terpilih. Hasilnya disimpan bersama sebagai satu versi SOW.</p>
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" disabled={busy} onClick={onClose}>
+            Batal
+          </Button>
+          <Button variant="default" disabled={!draft.selected.length || busy} onClick={onGenerate}>
+            Generate {draft.selected.length} section
+          </Button>
+        </div>
+      </section>
     </div>
   )
 }

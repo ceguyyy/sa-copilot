@@ -12,6 +12,7 @@ export type StreamEvent =
   | { type: 'tool'; name: string; input: unknown }
   | { type: 'proposal'; data: Record<string, unknown> }
   | { type: 'result'; data: unknown }
+  | { type: 'sow-outline'; meta: { key: string; value: string }[]; sections: { title: string }[] }
   | { type: 'done'; documentId?: string; versionId?: string; versionNo?: number; documentIds?: string[] }
   | { type: 'error'; error: string }
   | { type: 'status'; text: string }
@@ -97,12 +98,49 @@ export interface GenerateRequest {
   attachmentIds?: string[]
   /** Max output tokens for this run; undefined = the job's default. */
   maxTokens?: number
+  /** Selected SOW section indexes; the server updates only these and saves one combined version. */
+  sectionIndexes?: number[]
 }
 
 export function generate(params: GenerateRequest, onProgress: (chars: number) => void, onTool?: (label: string) => void) {
+  if (params.sectionIndexes) {
+    return generateSowSections({ ...params, sectionIndexes: params.sectionIndexes }, { onProgress, onTool })
+  }
   return post('', { action: 'generate', ...params }, (e) => {
     if (e.type === 'progress') onProgress(e.chars)
     else if (e.type === 'tool') onTool?.(describeTool(e.name, e.input))
+  })
+}
+
+export interface SowOutline {
+  meta: { key: string; value: string }[]
+  sections: { title: string }[]
+}
+
+export async function generateSowOutline(
+  params: Pick<GenerateRequest, 'projectId' | 'docType' | 'skillId' | 'instruction' | 'attachmentIds' | 'maxTokens'>,
+  onProgress: (chars: number) => void,
+  onTool?: (label: string) => void,
+): Promise<SowOutline> {
+  let outline: SowOutline | null = null
+  await post('/sow-outline', params as unknown as Record<string, unknown>, (e) => {
+    if (e.type === 'progress') onProgress(e.chars)
+    else if (e.type === 'tool') onTool?.(describeTool(e.name, e.input))
+    else if (e.type === 'sow-outline') outline = { meta: e.meta, sections: e.sections }
+  })
+  if (!outline) throw new Error('The AI finished without returning a SOW outline.')
+  return outline
+}
+
+export function generateSowSections(
+  params: GenerateRequest & { sectionIndexes: number[]; outline?: SowOutline },
+  handlers: { onProgress: (chars: number) => void; onTool?: (label: string) => void; onStatus?: (text: string) => void },
+) {
+  const { sectionIndexes, outline, ...request } = params
+  return post('/sow-sections', { ...request, selected: sectionIndexes, ...(outline ? { outline } : {}) }, (e) => {
+    if (e.type === 'progress') handlers.onProgress(e.chars)
+    else if (e.type === 'tool') handlers.onTool?.(describeTool(e.name, e.input))
+    else if (e.type === 'status') handlers.onStatus?.(e.text)
   })
 }
 
